@@ -1,0 +1,709 @@
+using System.Collections.Generic;
+using System.Linq;
+using TMPro;
+using UnityEditor;
+using UnityEditor.Events;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.Events;
+using UnityEngine.UI;
+
+// Arma el simulacro sobre el edificio generado: HUD, gestor, alarma, fuego que se propaga,
+// humo, extintores, personas con NavMesh, señales, luces, puertas de emergencia y derrumbe.
+// Menú: FICCT > Configurar simulacro. Borra y vuelve a crear "Simulacro" y "HUD_FICCT".
+public static class ConfigurarSimulacro
+{
+    const float AltoPiso = 3.5f;
+    static int capaEscenario, capaInteractuable;
+    static Transform zonas;
+    static TMP_FontAsset fuente;
+
+    [MenuItem("FICCT/Configurar simulacro")]
+    public static void Configurar()
+    {
+        capaEscenario = LayerMask.NameToLayer("Escenario");
+        capaInteractuable = LayerMask.NameToLayer("Interactuable");
+        zonas = GameObject.Find("FICCT/Zonas").transform;
+        fuente = TMP_Settings.defaultFontAsset;
+
+        DesactivarViejo();
+
+        GameObject viejo = GameObject.Find("Simulacro");
+        if (viejo != null) Object.DestroyImmediate(viejo);
+        Transform raiz = new GameObject("Simulacro").transform;
+
+        GameObject jugador = GameObject.Find("Jugador");
+        jugador.tag = "Player";
+        Camera camara = jugador.GetComponentInChildren<Camera>();
+
+        // ---------- HUD
+        Hud hud = CrearHud();
+
+        // ---------- Jugador
+        InteractorJugador interactor = Componente<InteractorJugador>(jugador);
+        Asignar(interactor, "camara", camara);
+        Asignar(interactor, "indicacion", hud.indicacion);
+        AsignarMascara(interactor, "capas", (1 << capaEscenario) | (1 << capaInteractuable));
+
+        LanzadorExtintor lanzador = Componente<LanzadorExtintor>(jugador);
+        Asignar(lanzador, "camara", camara);
+        Asignar(lanzador, "chorro", CrearChorro(camara.transform));
+        Asignar(lanzador, "modeloEnMano", CrearExtintorEnMano(camara.transform));
+        Asignar(lanzador, "textoCarga", hud.carga);
+
+        jugador.transform.position = new Vector3(0f, 2 * AltoPiso, 2f);
+        jugador.transform.rotation = Quaternion.identity;
+
+        // ---------- Gestor
+        GameObject goGestor = new GameObject("Gestor");
+        goGestor.transform.SetParent(raiz);
+        GestorSimulacion gestor = goGestor.AddComponent<GestorSimulacion>();
+        Asignar(gestor, "controlador", jugador.GetComponent<ControladorPrimeraPersona>());
+        Asignar(gestor, "interactor", interactor);
+        Asignar(gestor, "lanzador", lanzador);
+        Asignar(gestor, "textoMisiones", hud.misiones);
+        Asignar(gestor, "textoReloj", hud.reloj);
+        Asignar(gestor, "textoAviso", hud.aviso);
+        Asignar(gestor, "panel", hud.panel);
+        Asignar(gestor, "tituloPanel", hud.titulo);
+        Asignar(gestor, "detallePanel", hud.detalle);
+
+        AudioSource alarma = goGestor.AddComponent<AudioSource>();
+        alarma.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Alarma.wav");
+        alarma.loop = true;
+        alarma.playOnAwake = false;
+        alarma.volume = 0.3f;
+
+        GestorIncendio incendio = goGestor.AddComponent<GestorIncendio>();
+        RutaBloqueada ruta = goGestor.AddComponent<RutaBloqueada>();
+        ControlIluminacion iluminacion = goGestor.AddComponent<ControlIluminacion>();
+
+        // ---------- Escenario del simulacro
+        CrearPulsador(raiz, new Vector3(-1.38f, 2 * AltoPiso + 1.35f, 9.5f));
+        CrearExtintor(raiz, new Vector3(1.3f, 2 * AltoPiso + 0.9f, 9.5f));
+        CrearExtintor(raiz, new Vector3(-3f, 3 * AltoPiso + 0.9f, 28.25f));
+        CrearExtintor(raiz, new Vector3(1.3f, 1 * AltoPiso + 0.9f, 16f));
+        CrearZonaSegura(raiz);
+        CrearIncendio(raiz, incendio);
+        ruta.Configurar(CrearDerrumbe(raiz));
+        Asignar(ruta, "sonido", null);
+        List<Puerta> puertas = CrearPuertasEmergencia(raiz);
+        List<SenalSalida> senales = CrearSenales(raiz);
+        CrearCartelesAscensor(raiz);
+        CrearIluminacion(raiz, iluminacion);
+        List<PersonaFICCT> personas = CrearPersonas(raiz);
+
+        // ---------- Eventos
+        UnityEventTools.AddPersistentListener(gestor.alIniciarIncendio, incendio.Iniciar);
+        UnityEventTools.AddPersistentListener(gestor.alIniciarEmergencia, iluminacion.ActivarEmergencia);
+        UnityEventTools.AddPersistentListener(gestor.alIniciarEmergencia, alarma.Play);
+        HumoAmbiente ambiente = Object.FindAnyObjectByType<HumoAmbiente>();
+        if (ambiente != null) UnityEventTools.AddPersistentListener(gestor.alIniciarEmergencia, ambiente.Activar);
+        foreach (Puerta p in puertas) UnityEventTools.AddPersistentListener(gestor.alIniciarEmergencia, p.Abrir);
+        foreach (SenalSalida s in senales) UnityEventTools.AddPersistentListener(gestor.alIniciarEmergencia, s.MostrarEmergencia);
+        foreach (PersonaFICCT p in personas) UnityEventTools.AddPersistentListener(gestor.alIniciarEmergencia, p.Evacuar);
+        UnityEventTools.AddPersistentListener(gestor.alBloquearRuta, ruta.Bloquear);
+
+        EditorSceneManager.MarkSceneDirty(jugador.scene);
+        Debug.Log($"Simulacro configurado: {personas.Count} personas, {senales.Count} señales, {puertas.Count} puertas de emergencia.");
+    }
+
+    // ================================================================ Partes
+
+    static void DesactivarViejo()
+    {
+        foreach (string nombre in new[] { "Emergencia/GestorEmergencia", "Emergencia/Fuego_1", "Emergencia/Fuego_2", "Emergencia/LucesAlarma" })
+        {
+            GameObject g = GameObject.Find(nombre);
+            if (g != null) g.SetActive(false);
+        }
+    }
+
+    class Hud
+    {
+        public IndicacionHUD indicacion;
+        public TMP_Text misiones, reloj, aviso, carga, titulo, detalle;
+        public GameObject panel;
+    }
+
+    static Hud CrearHud()
+    {
+        Canvas canvas = GameObject.Find("HUD").GetComponent<Canvas>();
+        CanvasScaler escalador = canvas.GetComponent<CanvasScaler>();
+        if (escalador != null)
+        {
+            escalador.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            escalador.referenceResolution = new Vector2(1920, 1080);
+            escalador.matchWidthOrHeight = 0.5f;
+        }
+        Transform viejo = canvas.transform.Find("HUD_FICCT");
+        if (viejo != null) Object.DestroyImmediate(viejo.gameObject);
+
+        RectTransform raiz = NuevoRect("HUD_FICCT", canvas.transform);
+        Estirar(raiz);
+        Hud hud = new Hud();
+
+        hud.misiones = Texto("Misiones", raiz, new Vector2(0, 1), new Vector2(30, -30), new Vector2(700, 260), 26, TextAlignmentOptions.TopLeft);
+        hud.reloj = Texto("Reloj", raiz, new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(400, 60), 40, TextAlignmentOptions.Top);
+        hud.aviso = Texto("Aviso", raiz, new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(1300, 140), 34, TextAlignmentOptions.Top);
+        hud.aviso.color = new Color(1f, 0.85f, 0.3f);
+        hud.aviso.enabled = false;
+        TMP_Text textoIndicacion = Texto("Indicacion", raiz, new Vector2(0.5f, 0), new Vector2(0, 120), new Vector2(1000, 60), 34, TextAlignmentOptions.Bottom);
+        hud.carga = Texto("CargaExtintor", raiz, new Vector2(1, 0), new Vector2(-40, 40), new Vector2(400, 50), 28, TextAlignmentOptions.BottomRight);
+
+        RectTransform mira = NuevoRect("Mira", raiz);
+        mira.anchorMin = mira.anchorMax = new Vector2(0.5f, 0.5f);
+        mira.sizeDelta = new Vector2(8, 8);
+        mira.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.8f);
+
+        IndicacionHUD indicacion = raiz.gameObject.AddComponent<IndicacionHUD>();
+        Asignar(indicacion, "texto", textoIndicacion);
+        hud.indicacion = indicacion;
+
+        // Panel de inicio y resultados: va al final para dibujarse encima de todo.
+        RectTransform panel = NuevoRect("Panel", raiz);
+        Estirar(panel);
+        panel.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.82f);
+        hud.titulo = Texto("Titulo", panel, new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(1600, 100), 64, TextAlignmentOptions.Center);
+        hud.titulo.fontStyle = FontStyles.Bold;
+        hud.detalle = Texto("Detalle", panel, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(1500, 620), 30, TextAlignmentOptions.Top);
+        hud.panel = panel.gameObject;
+        return hud;
+    }
+
+    static ParticleSystem CrearChorro(Transform camara)
+    {
+        Transform viejo = camara.Find("ChorroExtintor");
+        if (viejo != null) Object.DestroyImmediate(viejo.gameObject);
+        GameObject go = new GameObject("ChorroExtintor");
+        go.transform.SetParent(camara, false);
+        go.transform.localPosition = new Vector3(0.25f, -0.3f, 0.6f);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.startLifetime = 0.6f;
+        main.startSpeed = 9f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.5f);
+        main.startColor = new Color(0.95f, 0.95f, 0.95f, 0.6f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emision = ps.emission;
+        emision.rateOverTime = 120f;
+        var forma = ps.shape;
+        forma.shapeType = ParticleSystemShapeType.Cone;
+        forma.angle = 7f;
+        forma.radius = 0.05f;
+        var tamano = ps.sizeOverLifetime;
+        tamano.enabled = true;
+        tamano.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.4f, 1, 1.6f));
+        ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = MaterialHumoParticulas();
+        return ps;
+    }
+
+    static Material MaterialHumoParticulas()
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Fuego.prefab");
+        ParticleSystemRenderer r = prefab.transform.Find("Humo")?.GetComponent<ParticleSystemRenderer>();
+        return r != null ? r.sharedMaterial : null;
+    }
+
+    static GameObject CrearExtintorEnMano(Transform camara)
+    {
+        Transform viejo = camara.Find("ExtintorEnMano");
+        if (viejo != null) Object.DestroyImmediate(viejo.gameObject);
+        GameObject go = Primitiva(PrimitiveType.Cylinder, "ExtintorEnMano", camara, Mat("Extintor", "#C81E1E"), false);
+        go.transform.localPosition = new Vector3(0.32f, -0.42f, 0.55f);
+        go.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+        go.transform.localScale = new Vector3(0.12f, 0.2f, 0.12f);
+        go.layer = 0;
+        return go;
+    }
+
+    static void CrearPulsador(Transform raiz, Vector3 pos)
+    {
+        GameObject p = Primitiva(PrimitiveType.Cube, "PulsadorAlarma", raiz, Mat("Pulsador", "#D41C1C"), true);
+        p.transform.position = pos;
+        p.transform.localScale = new Vector3(0.06f, 0.16f, 0.16f);
+        p.layer = capaInteractuable;
+        p.AddComponent<PulsadorAlarma>();
+        Texto3D("Cartel", p.transform.parent, pos + new Vector3(0.02f, 0.25f, 0f), Quaternion.Euler(0f, -90f, 0f), "ALARMA\nINCENDIO", 0.7f, Color.red);
+    }
+
+    static void CrearExtintor(Transform raiz, Vector3 pos)
+    {
+        GameObject e = Primitiva(PrimitiveType.Cylinder, "Extintor", raiz, Mat("Extintor", "#C81E1E"), true);
+        e.transform.position = pos;
+        e.transform.localScale = new Vector3(0.18f, 0.3f, 0.18f);
+        e.layer = capaInteractuable;
+        e.AddComponent<Extintor>();
+    }
+
+    static void CrearZonaSegura(Transform raiz)
+    {
+        GameObject z = new GameObject("ZonaSegura");
+        z.transform.SetParent(raiz);
+        z.transform.position = new Vector3(0f, 1.2f, 52f);
+        BoxCollider c = z.AddComponent<BoxCollider>();
+        c.isTrigger = true;
+        c.size = new Vector3(12f, 2.4f, 8f);
+        z.AddComponent<ZonaSegura>();
+        Texto3D("Cartel", raiz, new Vector3(0f, 2.6f, 56.2f), Quaternion.identity, "PUNTO DE ENCUENTRO", 2.2f, new Color(0.2f, 0.9f, 0.4f));
+    }
+
+    // ---------------------------------------------------------------- Fuego y humo
+
+    static void CrearIncendio(Transform raiz, GestorIncendio gestor)
+    {
+        Transform grupo = Grupo("Incendio", raiz);
+        float p1 = AltoPiso, p2 = 2 * AltoPiso, p3 = 3 * AltoPiso;
+
+        ZonaHumo h1 = CrearHumo(grupo, 1), h2 = CrearHumo(grupo, 2), h3 = CrearHumo(grupo, 3), h4 = CrearHumo(grupo, 4);
+
+        var etapas = new[]
+        {
+            Etapa(0f, new[] { Fuego(grupo, "Fuego_Origen_P2_Aula", new Vector3(5.5f, p2, 24.5f), true) }, h2),
+            Etapa(12f, new[] { Fuego(grupo, "Fuego_P2_Pasillo", new Vector3(0.6f, p2, 19f), false),
+                               Fuego(grupo, "Fuego_P2_Hall", new Vector3(-4f, p2, 30.5f), false) }),
+            Etapa(18f, new[] { Fuego(grupo, "Fuego_P2_Escalera", new Vector3(3.5f, p2, 32.5f), true) }, h3),
+            Etapa(20f, new[] { Fuego(grupo, "Fuego_P3_Hall", new Vector3(-2f, p3, 31f), false),
+                               Fuego(grupo, "Fuego_P3_Pasillo", new Vector3(-0.5f, p3, 24f), false) }, h4),
+            Etapa(25f, new[] { Fuego(grupo, "Fuego_P3_Aula", new Vector3(5.5f, p3, 24.5f), true),
+                               Fuego(grupo, "Fuego_P1_Hall", new Vector3(-3f, p1, 31f), false) }, h1),
+        };
+        gestor.Configurar(etapas);
+    }
+
+    static GestorIncendio.Etapa Etapa(float segundos, FocoFuego[] focos, params ZonaHumo[] humos)
+    {
+        return new GestorIncendio.Etapa { segundosDespues = segundos, focos = focos, humos = humos };
+    }
+
+    static FocoFuego Fuego(Transform padre, string nombre, Vector3 pos, bool grande)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Fuego.prefab");
+        GameObject f = (GameObject)PrefabUtility.InstantiatePrefab(prefab, padre);
+        PrefabUtility.UnpackPrefabInstance(f, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        f.name = nombre;
+        f.transform.position = pos;
+        Fuego viejo = f.GetComponent<Fuego>();
+        if (viejo != null) Object.DestroyImmediate(viejo);
+        foreach (Collider c in f.GetComponents<Collider>()) c.isTrigger = true;
+
+        GameObject bloqueo = null;
+        if (grande)
+        {
+            bloqueo = new GameObject("Bloqueo");
+            bloqueo.transform.SetParent(f.transform, false);
+            NavMeshObstacle obs = bloqueo.AddComponent<NavMeshObstacle>();
+            obs.shape = NavMeshObstacleShape.Box;
+            obs.size = new Vector3(2.4f, 2f, 2.4f);
+            obs.center = new Vector3(0f, 1f, 0f);
+            obs.carving = true;
+        }
+
+        FocoFuego foco = f.AddComponent<FocoFuego>();
+        foco.Configurar(grande, f.GetComponentsInChildren<ParticleSystem>(true).Where(p => p.transform.parent == f.transform).ToArray(),
+                        f.GetComponentInChildren<Light>(true), f.GetComponentInChildren<AudioSource>(true), bloqueo);
+        return foco;
+    }
+
+    static ZonaHumo CrearHumo(Transform padre, int piso)
+    {
+        float y = piso * AltoPiso;
+        GameObject z = new GameObject($"Humo_P{piso}");
+        z.transform.SetParent(padre);
+        z.transform.position = new Vector3(0f, y + 1.65f, 14f);
+        BoxCollider c = z.AddComponent<BoxCollider>();
+        c.size = new Vector3(19f, 3.3f, 40f);
+        c.isTrigger = true;
+        z.layer = 2; // Ignore Raycast: que no tape el rayo de interacción
+
+        GameObject visual = Primitiva(PrimitiveType.Cube, "CapaHumo", z.transform, AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/Mat_Humo.mat"), false);
+        visual.transform.position = new Vector3(0f, y + 3.2f, 14f);
+        visual.transform.localScale = new Vector3(18.8f, 0.2f, 39.8f);
+        visual.layer = 2;
+
+        ZonaHumo humo = z.AddComponent<ZonaHumo>();
+        humo.Configurar(visual.GetComponent<Renderer>());
+        return humo;
+    }
+
+    static GameObject[] CrearDerrumbe(Transform raiz)
+    {
+        Transform grupo = Grupo("Derrumbe_EscaleraPrincipal", raiz);
+        Material escombro = Mat("Escombros", "#4A3628");
+        var lista = new List<GameObject>();
+
+        // Bloque invisible que frena al jugador y recorta el NavMesh (tramos entre piso 1 y 2).
+        GameObject bloqueo = new GameObject("Bloqueo");
+        bloqueo.transform.SetParent(grupo);
+        bloqueo.transform.position = new Vector3(7.5f, AltoPiso + 1.75f, 36.9f);
+        BoxCollider bc = bloqueo.AddComponent<BoxCollider>();
+        bc.size = new Vector3(3.8f, 3.4f, 3.6f);
+        NavMeshObstacle obs = bloqueo.AddComponent<NavMeshObstacle>();
+        obs.shape = NavMeshObstacleShape.Box;
+        obs.size = bc.size;
+        obs.carving = true;
+        obs.carveOnlyStationary = false;
+        bloqueo.layer = capaEscenario;
+        lista.Add(bloqueo);
+
+        Random.InitState(7);
+        for (int i = 0; i < 9; i++)
+        {
+            GameObject e = Primitiva(PrimitiveType.Cube, "Escombro", grupo, escombro, false);
+            e.transform.position = new Vector3(Random.Range(5.9f, 9.1f), AltoPiso + Random.Range(0.4f, 3f), Random.Range(35.2f, 38.6f));
+            e.transform.rotation = Random.rotation;
+            e.transform.localScale = new Vector3(Random.Range(0.6f, 1.6f), Random.Range(0.3f, 0.8f), Random.Range(0.6f, 1.6f));
+            lista.Add(e);
+        }
+        return lista.ToArray();
+    }
+
+    // ---------------------------------------------------------------- Puertas, señales, luces
+
+    static List<Puerta> CrearPuertasEmergencia(Transform raiz)
+    {
+        Transform grupo = Grupo("PuertasEmergencia", raiz);
+        Material madera = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/FICCT/Mat_Madera.mat");
+        var puertas = new List<Puerta>();
+        for (int k = 0; k <= 4; k++)
+        {
+            GameObject bisagra = new GameObject($"PuertaEmergencia_{(k == 0 ? "PB" : "P" + k)}");
+            bisagra.transform.SetParent(grupo);
+            bisagra.transform.position = new Vector3(-0.6f, k * AltoPiso, -6f);
+            bisagra.layer = capaInteractuable;
+
+            GameObject hoja = Primitiva(PrimitiveType.Cube, "Hoja", bisagra.transform, madera, true);
+            hoja.transform.localPosition = new Vector3(0.6f, 1.04f, 0f);
+            hoja.transform.localScale = new Vector3(1.18f, 2.08f, 0.08f);
+            hoja.layer = capaInteractuable;
+            NavMeshObstacle obs = hoja.AddComponent<NavMeshObstacle>();
+            obs.carving = true;
+            obs.carveOnlyStationary = false;
+
+            Puerta puerta = bisagra.AddComponent<Puerta>();
+            SerializedObject so = new SerializedObject(puerta);
+            so.FindProperty("anguloAbierta").floatValue = -95f;   // abre hacia el pasillo y deja libre el rellano
+            so.ApplyModifiedPropertiesWithoutUndo();
+            puertas.Add(puerta);
+        }
+        return puertas;
+    }
+
+    static List<SenalSalida> CrearSenales(Transform raiz)
+    {
+        Transform grupo = Grupo("Senales", raiz);
+        Shader sg = Shader.Find("Shader Graphs/SG_Senal");
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/Mat_SenalSG.mat");
+        if (mat == null)
+        {
+            mat = new Material(sg);
+            AssetDatabase.CreateAsset(mat, "Assets/Materiales/Mat_SenalSG.mat");
+        }
+        Material picto = MaterialPictograma();
+
+        var senales = new List<SenalSalida>();
+        for (int k = 1; k <= 4; k++)
+        {
+            float y = k * AltoPiso;
+            // Sobre la puerta de emergencia (se lee desde el pasillo, mirando hacia los baños).
+            senales.Add(Senal(grupo, $"Senal_Emergencia_P{k}", new Vector3(0f, y + 2.5f, -5.85f), Quaternion.Euler(0, 180, 0), "SALIDA DE EMERGENCIA", false, mat));
+            Cuadro(grupo, "Pictograma", new Vector3(1.5f, y + 1.6f, -5.88f), Quaternion.Euler(0, 180, 0), 0.7f, picto);
+            // Colgada del techo frente a la escalera principal.
+            senales.Add(Senal(grupo, $"Senal_Escalera_P{k}", new Vector3(7.5f, y + 2.7f, 33.8f), Quaternion.identity, "SALIDA", k >= 2, mat));
+            // Señal intermedia en el pasillo que apunta a la escalera de emergencia.
+            Cuadro(grupo, "Pictograma", new Vector3(-1.38f, y + 2.0f, 4f), Quaternion.Euler(0, -90, 0), 0.5f, picto);
+        }
+        senales.Add(Senal(grupo, "Senal_SalidaPrincipal_PB", new Vector3(4.3f, 2.5f, 39.85f), Quaternion.identity, "SALIDA", false, mat));
+        return senales;
+    }
+
+    static SenalSalida Senal(Transform padre, string nombre, Vector3 pos, Quaternion rot, string texto, bool seBloquea, Material mat)
+    {
+        GameObject g = new GameObject(nombre);
+        g.transform.SetParent(padre);
+        g.transform.SetPositionAndRotation(pos, rot);
+        GameObject panelGo = Primitiva(PrimitiveType.Cube, "Panel", g.transform, mat, false);
+        panelGo.transform.localPosition = Vector3.zero;
+        panelGo.transform.localRotation = Quaternion.identity;
+        panelGo.transform.localScale = new Vector3(texto.Length > 10 ? 1.9f : 1.0f, 0.32f, 0.05f);
+        TMP_Text t = Texto3D("Texto", g.transform, Vector3.zero, Quaternion.identity, texto, 1.6f, Color.white);
+        t.transform.localPosition = new Vector3(0f, 0f, -0.03f);
+        t.transform.localRotation = Quaternion.identity;
+        SenalSalida s = g.AddComponent<SenalSalida>();
+        s.Configurar(panelGo.GetComponent<Renderer>(), t, texto, seBloquea);
+        return s;
+    }
+
+    static Material MaterialPictograma()
+    {
+        const string ruta = "Assets/Materiales/Mat_Pictograma.mat";
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+        if (m != null) return m;
+        Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Texturas/Pictograma_Salida.png");
+        m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        m.SetTexture("_BaseMap", tex);
+        m.EnableKeyword("_EMISSION");
+        m.SetTexture("_EmissionMap", tex);
+        m.SetColor("_EmissionColor", Color.white * 0.8f);
+        AssetDatabase.CreateAsset(m, ruta);
+        return m;
+    }
+
+    static void Cuadro(Transform padre, string nombre, Vector3 pos, Quaternion rot, float lado, Material m)
+    {
+        GameObject q = Primitiva(PrimitiveType.Quad, nombre, padre, m, false);
+        q.transform.SetPositionAndRotation(pos, rot);
+        q.transform.localScale = new Vector3(lado, lado, 1f);
+    }
+
+    static void CrearCartelesAscensor(Transform raiz)
+    {
+        Transform grupo = Grupo("CartelesAscensor", raiz);
+        for (int k = 0; k <= 4; k++)
+        {
+            Texto3D("NoUsar", grupo, new Vector3(-7.5f, k * AltoPiso + 2.55f, 33.84f), Quaternion.identity,
+                    "EN CASO DE INCENDIO\nNO USE EL ASCENSOR", 1.1f, new Color(0.95f, 0.85f, 0.2f));
+        }
+    }
+
+    static void CrearIluminacion(Transform raiz, ControlIluminacion control)
+    {
+        Transform grupo = Grupo("Iluminacion", raiz);
+        var normales = new List<Light>();
+        var emergencia = new List<Light>();
+        for (int k = 0; k <= 4; k++)
+        {
+            float y = k * AltoPiso;
+            float[] zs = k == 0 ? new[] { 8f, 28f } : new[] { 2f, 12f, 22f, 31f };
+            foreach (float z in zs)
+                normales.Add(Luz(grupo, $"Luz_P{k}_{z}", new Vector3(0f, y + 3f, z), new Color(1f, 0.97f, 0.9f), 2.5f, 10f));
+            emergencia.Add(Luz(grupo, $"LuzEmergencia_P{k}_A", new Vector3(0f, y + 3f, 6f), new Color(1f, 0.1f, 0.05f), 3f, 11f));
+            emergencia.Add(Luz(grupo, $"LuzEmergencia_P{k}_B", new Vector3(0f, y + 3f, 28f), new Color(1f, 0.1f, 0.05f), 3f, 11f));
+        }
+        control.Configurar(normales.ToArray(), emergencia.ToArray(),
+                           AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/FICCT/Mat_Fluorescente.mat"),
+                           GameObject.Find("Directional Light")?.GetComponent<Light>());
+    }
+
+    static Light Luz(Transform padre, string nombre, Vector3 pos, Color color, float intensidad, float alcance)
+    {
+        GameObject g = new GameObject(nombre);
+        g.transform.SetParent(padre);
+        g.transform.position = pos;
+        Light l = g.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = color;
+        l.intensity = intensidad;
+        l.range = alcance;
+        l.shadows = LightShadows.None;
+        return l;
+    }
+
+    // ---------------------------------------------------------------- Personas
+
+    static List<PersonaFICCT> CrearPersonas(Transform raiz)
+    {
+        Transform grupo = Grupo("Personas", raiz);
+        Transform encuentro = zonas.Find("PuntoEncuentro");
+        Transform salidaTorre = GameObject.Find("FICCT/EscaleraEmergencia/Zonas_Emergencia/SalidaTorre").transform;
+        Transform salidaPrincipal = new GameObject("SalidaPrincipal").transform;
+        salidaPrincipal.SetParent(grupo);
+        salidaPrincipal.position = new Vector3(4.3f, 0f, 42f);
+
+        Material[] colores =
+        {
+            Mat("Persona_Azul", "#2F5DA8"), Mat("Persona_Verde", "#2E8B57"), Mat("Persona_Morada", "#6A4C9C"),
+            Mat("Persona_Gris", "#5A6470"), Mat("Persona_Celeste", "#3A9AD9"), Mat("Persona_Oliva", "#7A7A2E"),
+        };
+        Material amarillo = Mat("Persona_Desorientada", "#E8C21A");
+        Material herido = Mat("Persona_Atrapada", "#E2611C");
+
+        Random.InitState(2026);
+        var personas = new List<PersonaFICCT>();
+        int n = 0;
+        for (int k = 1; k <= 4; k++)
+        {
+            Transform[] rutina = PuntosPiso(k);
+            int cantidad = 5;
+            for (int i = 0; i < cantidad; i++)
+            {
+                Transform salida = (n % 2 == 0) ? salidaPrincipal : salidaTorre;   // la mitad prefiere cada escalera
+                Transform inicio = rutina[Random.Range(0, rutina.Length)];
+                personas.Add(Persona(grupo, $"Persona_{++n:00}_P{k}", inicio.position, PersonaFICCT.Tipo.Normal,
+                                     rutina, salida, encuentro, colores[n % colores.Length], Random.Range(1.2f, 2.2f)));
+            }
+        }
+
+        // Una persona que se desorienta (auditorio del piso 4).
+        personas.Add(Persona(grupo, "Persona_Desorientada_P4", zonas.Find("P4_Auditorio").position, PersonaFICCT.Tipo.Desorientada,
+                             new[] { zonas.Find("P4_Auditorio"), zonas.Find("P4_Hall"), zonas.Find("P4_Pasillo_4") }, null, encuentro, amarillo, 1.3f));
+
+        // Tres personas atrapadas o heridas.
+        var atrapadas = new (string, Vector3)[]
+        {
+            ("P3_Aula", new Vector3(-6f, 3 * AltoPiso, 9f)),
+            ("P4_Laboratorio", new Vector3(2.3f, 4 * AltoPiso, 0.9f)),
+            ("P2_BanoMujeres", new Vector3(-5.5f, 2 * AltoPiso, -3f)),
+        };
+        foreach (var (lugar, pos) in atrapadas)
+        {
+            personas.Add(Persona(grupo, "Persona_Atrapada_" + lugar, pos, PersonaFICCT.Tipo.Atrapada,
+                                 new Transform[0], null, encuentro, herido, 1.5f));
+        }
+        return personas;
+    }
+
+    static Transform[] PuntosPiso(int k)
+    {
+        var lista = new List<Transform>();
+        foreach (Transform t in zonas)
+        {
+            if (!t.name.StartsWith($"P{k}_") || t.name.EndsWith("_Puerta") || t.name.Contains("Salida") || t.name.Contains("Escalera")) continue;
+            lista.Add(t);
+        }
+        return lista.ToArray();
+    }
+
+    static PersonaFICCT Persona(Transform padre, string nombre, Vector3 pos, PersonaFICCT.Tipo tipo, Transform[] rutina,
+                                Transform salida, Transform encuentro, Material color, float velocidad)
+    {
+        if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3f, NavMesh.AllAreas)) pos = hit.position;
+
+        GameObject p = new GameObject(nombre);
+        p.transform.SetParent(padre);
+        p.transform.position = pos;
+        p.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+        p.layer = tipo == PersonaFICCT.Tipo.Normal ? 0 : capaInteractuable;
+
+        CapsuleCollider col = p.AddComponent<CapsuleCollider>();
+        col.radius = 0.3f;
+        col.height = 1.8f;
+        col.center = new Vector3(0f, 0.9f, 0f);
+
+        GameObject cuerpo = Primitiva(PrimitiveType.Capsule, "Cuerpo", p.transform, color, false);
+        cuerpo.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+        cuerpo.transform.localScale = new Vector3(0.55f, 0.85f, 0.55f);
+        cuerpo.layer = p.layer;
+        GameObject cabeza = Primitiva(PrimitiveType.Sphere, "Cabeza", cuerpo.transform, Mat("Piel", "#C79A72"), false);
+        cabeza.transform.localPosition = new Vector3(0f, 1.05f, 0f);
+        cabeza.transform.localScale = new Vector3(0.6f, 0.35f, 0.6f);
+
+        NavMeshAgent a = p.AddComponent<NavMeshAgent>();
+        a.radius = 0.3f;
+        a.height = 1.8f;
+        a.speed = velocidad;
+        a.acceleration = 8f;
+        a.angularSpeed = 400f;
+        a.stoppingDistance = 0.3f;
+        a.avoidancePriority = Random.Range(30, 70);
+
+        PersonaFICCT persona = p.AddComponent<PersonaFICCT>();
+        persona.Configurar(tipo, rutina, salida, encuentro, cuerpo.transform);
+        return persona;
+    }
+
+    // ================================================================ Ayudas
+
+    static Transform Grupo(string nombre, Transform padre)
+    {
+        Transform t = new GameObject(nombre).transform;
+        t.SetParent(padre);
+        return t;
+    }
+
+    static GameObject Primitiva(PrimitiveType tipo, string nombre, Transform padre, Material mat, bool colision)
+    {
+        GameObject g = GameObject.CreatePrimitive(tipo);
+        g.name = nombre;
+        g.transform.SetParent(padre, false);
+        if (mat != null) g.GetComponent<Renderer>().sharedMaterial = mat;
+        if (!colision) Object.DestroyImmediate(g.GetComponent<Collider>());
+        return g;
+    }
+
+    static Material Mat(string nombre, string hex)
+    {
+        string ruta = $"Assets/Materiales/FICCT/Mat_{nombre}.mat";
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            ColorUtility.TryParseHtmlString(hex, out Color c);
+            m.SetColor("_BaseColor", c);
+            AssetDatabase.CreateAsset(m, ruta);
+        }
+        return m;
+    }
+
+    static RectTransform NuevoRect(string nombre, Transform padre)
+    {
+        GameObject g = new GameObject(nombre, typeof(RectTransform));
+        g.transform.SetParent(padre, false);
+        g.layer = 5;
+        return (RectTransform)g.transform;
+    }
+
+    static void Estirar(RectTransform r)
+    {
+        r.anchorMin = Vector2.zero;
+        r.anchorMax = Vector2.one;
+        r.offsetMin = r.offsetMax = Vector2.zero;
+    }
+
+    static TMP_Text Texto(string nombre, Transform padre, Vector2 ancla, Vector2 pos, Vector2 tamano, float letra, TextAlignmentOptions alineacion)
+    {
+        RectTransform r = NuevoRect(nombre, padre);
+        r.anchorMin = r.anchorMax = r.pivot = ancla;
+        r.anchoredPosition = pos;
+        r.sizeDelta = tamano;
+        TextMeshProUGUI t = r.gameObject.AddComponent<TextMeshProUGUI>();
+        if (fuente != null) t.font = fuente;
+        t.fontSize = letra;
+        t.alignment = alineacion;
+        t.color = Color.white;
+        t.outlineWidth = 0.15f;
+        t.text = "";
+        return t;
+    }
+
+    static TMP_Text Texto3D(string nombre, Transform padre, Vector3 pos, Quaternion rot, string texto, float letra, Color color)
+    {
+        GameObject g = new GameObject(nombre);
+        g.transform.SetParent(padre, false);
+        g.transform.SetPositionAndRotation(pos, rot);
+        TextMeshPro t = g.AddComponent<TextMeshPro>();
+        if (fuente != null) t.font = fuente;
+        t.text = texto;
+        t.fontSize = letra;
+        t.color = color;
+        t.alignment = TextAlignmentOptions.Center;
+        t.rectTransform.sizeDelta = new Vector2(4f, 1f);
+        return t;
+    }
+
+    static T Componente<T>(GameObject g) where T : Component
+    {
+        T c = g.GetComponent<T>();
+        return c != null ? c : g.AddComponent<T>();
+    }
+
+    static void Asignar(Object destino, string campo, Object valor)
+    {
+        SerializedObject so = new SerializedObject(destino);
+        SerializedProperty p = so.FindProperty(campo);
+        if (p == null) { Debug.LogWarning($"Campo {campo} no existe en {destino.GetType().Name}"); return; }
+        p.objectReferenceValue = valor;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void AsignarMascara(Object destino, string campo, int mascara)
+    {
+        SerializedObject so = new SerializedObject(destino);
+        so.FindProperty(campo).intValue = mascara;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+}

@@ -82,7 +82,7 @@ public static class ConfigurarSimulacro
         // ---------- Escenario del simulacro
         CrearPulsador(raiz, new Vector3(-1.38f, 2 * AltoPiso + 1.35f, 9.5f));
         CrearExtintor(raiz, new Vector3(1.3f, 2 * AltoPiso + 0.9f, 9.5f));
-        CrearExtintor(raiz, new Vector3(-3f, 3 * AltoPiso + 0.9f, 28.25f));
+        CrearExtintor(raiz, new Vector3(1.3f, 3 * AltoPiso + 0.9f, 26f));
         CrearExtintor(raiz, new Vector3(1.3f, 1 * AltoPiso + 0.9f, 16f));
         CrearZonaSegura(raiz);
         CrearIncendio(raiz, incendio);
@@ -244,12 +244,13 @@ public static class ConfigurarSimulacro
     {
         GameObject z = new GameObject("ZonaSegura");
         z.transform.SetParent(raiz);
-        z.transform.position = new Vector3(0f, 1.2f, 52f);
+        z.transform.position = new Vector3(21f, 1.2f, 15f);
         BoxCollider c = z.AddComponent<BoxCollider>();
         c.isTrigger = true;
-        c.size = new Vector3(12f, 2.4f, 8f);
+        c.size = new Vector3(12f, 2.4f, 14f);
         z.AddComponent<ZonaSegura>();
-        Texto3D("Cartel", raiz, new Vector3(0f, 2.6f, 56.2f), Quaternion.identity, "PUNTO DE ENCUENTRO", 2.2f, new Color(0.2f, 0.9f, 0.4f));
+        // Cartel al fondo de la plaza: se lee viniendo desde el edificio (mirando hacia +X).
+        Texto3D("Cartel", raiz, new Vector3(27.3f, 2.6f, 15f), Quaternion.Euler(0f, 90f, 0f), "PUNTO DE ENCUENTRO", 2.2f, new Color(0.2f, 0.9f, 0.4f));
     }
 
     // ---------------------------------------------------------------- Fuego y humo
@@ -265,12 +266,12 @@ public static class ConfigurarSimulacro
         {
             Etapa(0f, new[] { Fuego(grupo, "Fuego_Origen_P2_Aula", new Vector3(5.5f, p2, 24.5f), true) }, h2),
             Etapa(12f, new[] { Fuego(grupo, "Fuego_P2_Pasillo", new Vector3(0.6f, p2, 19f), false),
-                               Fuego(grupo, "Fuego_P2_Hall", new Vector3(-4f, p2, 30.5f), false) }),
-            Etapa(18f, new[] { Fuego(grupo, "Fuego_P2_Escalera", new Vector3(3.5f, p2, 32.5f), true) }, h3),
-            Etapa(20f, new[] { Fuego(grupo, "Fuego_P3_Hall", new Vector3(-2f, p3, 31f), false),
+                               Fuego(grupo, "Fuego_P2_Hall", new Vector3(-0.6f, p2, 32.5f), false) }),
+            Etapa(18f, new[] { Fuego(grupo, "Fuego_P2_Oficinas", new Vector3(-6f, p2, 37f), true) }, h3),
+            Etapa(20f, new[] { Fuego(grupo, "Fuego_P3_Hall", new Vector3(-0.6f, p3, 32.5f), false),
                                Fuego(grupo, "Fuego_P3_Pasillo", new Vector3(-0.5f, p3, 24f), false) }, h4),
             Etapa(25f, new[] { Fuego(grupo, "Fuego_P3_Aula", new Vector3(5.5f, p3, 24.5f), true),
-                               Fuego(grupo, "Fuego_P1_Hall", new Vector3(-3f, p1, 31f), false) }, h1),
+                               Fuego(grupo, "Fuego_P1_Hall", new Vector3(-0.6f, p1, 32.5f), false) }, h1),
         };
         gestor.Configurar(etapas);
     }
@@ -339,9 +340,9 @@ public static class ConfigurarSimulacro
         // Bloque invisible que frena al jugador y recorta el NavMesh (tramos entre piso 1 y 2).
         GameObject bloqueo = new GameObject("Bloqueo");
         bloqueo.transform.SetParent(grupo);
-        bloqueo.transform.position = new Vector3(7.5f, AltoPiso + 1.75f, 36.9f);
+        bloqueo.transform.position = new Vector3(6.25f, AltoPiso + 1.75f, 31f);
         BoxCollider bc = bloqueo.AddComponent<BoxCollider>();
-        bc.size = new Vector3(3.8f, 3.4f, 3.6f);
+        bc.size = new Vector3(6.1f, 3.4f, 5.6f);
         NavMeshObstacle obs = bloqueo.AddComponent<NavMeshObstacle>();
         obs.shape = NavMeshObstacleShape.Box;
         obs.size = bc.size;
@@ -354,7 +355,7 @@ public static class ConfigurarSimulacro
         for (int i = 0; i < 9; i++)
         {
             GameObject e = Primitiva(PrimitiveType.Cube, "Escombro", grupo, escombro, false);
-            e.transform.position = new Vector3(Random.Range(5.9f, 9.1f), AltoPiso + Random.Range(0.4f, 3f), Random.Range(35.2f, 38.6f));
+            e.transform.position = new Vector3(Random.Range(3.6f, 9.0f), AltoPiso + Random.Range(0.4f, 3f), Random.Range(28.6f, 33.4f));
             e.transform.rotation = Random.rotation;
             e.transform.localScale = new Vector3(Random.Range(0.6f, 1.6f), Random.Range(0.3f, 0.8f), Random.Range(0.6f, 1.6f));
             lista.Add(e);
@@ -413,11 +414,11 @@ public static class ConfigurarSimulacro
             senales.Add(Senal(grupo, $"Senal_Emergencia_P{k}", new Vector3(0f, y + 2.5f, -5.85f), Quaternion.Euler(0, 180, 0), "SALIDA DE EMERGENCIA", false, mat));
             Cuadro(grupo, "Pictograma", new Vector3(1.5f, y + 1.6f, -5.88f), Quaternion.Euler(0, 180, 0), 0.7f, picto);
             // Colgada del techo frente a la escalera principal.
-            senales.Add(Senal(grupo, $"Senal_Escalera_P{k}", new Vector3(7.5f, y + 2.7f, 33.8f), Quaternion.identity, "SALIDA", k >= 2, mat));
+            senales.Add(Senal(grupo, $"Senal_Escalera_P{k}", new Vector3(0f, y + 2.75f, 26.5f), Quaternion.identity, "SALIDA >", true, mat));
             // Señal intermedia en el pasillo que apunta a la escalera de emergencia.
             Cuadro(grupo, "Pictograma", new Vector3(-1.38f, y + 2.0f, 4f), Quaternion.Euler(0, -90, 0), 0.5f, picto);
         }
-        senales.Add(Senal(grupo, "Senal_SalidaPrincipal_PB", new Vector3(4.3f, 2.5f, 39.85f), Quaternion.identity, "SALIDA", false, mat));
+        senales.Add(Senal(grupo, "Senal_SalidaPrincipal_PB", new Vector3(0f, 2.75f, 39.5f), Quaternion.identity, "SALIDA", false, mat));
         return senales;
     }
 
@@ -465,7 +466,7 @@ public static class ConfigurarSimulacro
         Transform grupo = Grupo("CartelesAscensor", raiz);
         for (int k = 0; k <= 4; k++)
         {
-            Texto3D("NoUsar", grupo, new Vector3(-7.5f, k * AltoPiso + 2.55f, 33.84f), Quaternion.identity,
+            Texto3D("NoUsar", grupo, new Vector3(-1.36f, k * AltoPiso + 2.55f, 30.7f), Quaternion.Euler(0f, -90f, 0f),
                     "EN CASO DE INCENDIO\nNO USE EL ASCENSOR", 1.1f, new Color(0.95f, 0.85f, 0.2f));
         }
     }
@@ -512,7 +513,7 @@ public static class ConfigurarSimulacro
         Transform salidaTorre = GameObject.Find("FICCT/EscaleraEmergencia/Zonas_Emergencia/SalidaTorre").transform;
         Transform salidaPrincipal = new GameObject("SalidaPrincipal").transform;
         salidaPrincipal.SetParent(grupo);
-        salidaPrincipal.position = new Vector3(4.3f, 0f, 42f);
+        salidaPrincipal.position = new Vector3(0f, 0f, 42f);
 
         Material[] colores =
         {

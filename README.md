@@ -31,7 +31,7 @@ punto de encuentro en el patio antes de que el fuego y el humo lo impidan.
 5. El fuego se propaga y el humo baja del techo. **Agáchate** para respirar mejor.
 6. A los 45 s de emergencia **se derrumba la escalera principal**: hay que usar la **escalera de emergencia** (al fondo del pasillo, entre los baños).
 7. Rescata a las **3 personas heridas** (naranja) y guía a la **persona desorientada** (amarilla) con **E**: te siguen hasta el patio.
-8. Llega al **punto de encuentro** (zona verde en el patio). La pantalla final muestra el resultado.
+8. Llega al **punto de encuentro** (zona verde en la plaza, al costado del edificio del lado de la escalera). La pantalla final muestra el resultado.
 
 ## Misiones
 
@@ -41,7 +41,7 @@ punto de encuentro en el patio antes de que el fuego y el humo lo impidan.
 | Rescatar personas atrapadas (3) | Piso 2: baño de mujeres · Piso 3: aula izquierda 2 · Piso 4: laboratorio |
 | Guiar a la persona desorientada | Auditorio del piso 4: se queda quieta al sonar la alarma hasta que la guías |
 | Apagar un fuego pequeño (opcional) | Recoger un extintor y apagar un fuego pequeño |
-| Llegar al punto de encuentro | Entrar en la zona verde del patio durante la emergencia |
+| Llegar al punto de encuentro | Entrar en la zona verde de la plaza durante la emergencia |
 
 **Éxito:** llegar al punto de encuentro. **Fracaso:** quedarse sin vida (fuego o humo) o que se acabe el tiempo (5 min).
 La pantalla de resultados muestra el tiempo de evacuación, las personas rescatadas, las personas en el punto de
@@ -56,10 +56,10 @@ encuentro, los fuegos apagados, las misiones cumplidas y si fue éxito o fracaso
 | Varias aulas | 4 aulas por lado del pasillo en cada piso (`FICCT/Piso_N/Muros`) |
 | Laboratorio | Piso 4, junto al baño de hombres, con mesas y computadoras (`FICCT/Piso_4/Laboratorio`) |
 | Escalera | Escalera interior en U (`FICCT/EscaleraInterior`) y escalera de emergencia exterior (`FICCT/EscaleraEmergencia`) |
-| Patio como punto de encuentro | `FICCT/Exterior/PuntoEncuentro` + trigger `Simulacro/ZonaSegura` (`ZonaSegura.cs`) |
-| Dos salidas, una de emergencia | Salida principal en planta baja junto a la escalera; salida de emergencia al fondo de cada piso hacia la escalera exterior |
+| Patio como punto de encuentro | Plaza con árboles y bancas al costado del edificio: `FICCT/Exterior/PuntoEncuentro` + trigger `Simulacro/ZonaSegura` (`ZonaSegura.cs`) |
+| Dos salidas, una de emergencia | Escalera principal hasta la planta baja (salida por el frente o por el pasillo techado hacia la plaza); salida de emergencia al fondo de cada piso hacia la escalera exterior |
 | Colisiones coherentes | Todo el edificio tiene colliders; límites invisibles `FICCT/Exterior/Limites` y `LimiteEscenario.cs` en el jugador |
-| Otros detalles | Baños, oficinas, auditorio (piso 4), zona de mesas (pisos 1 y 2), ascensores con cartel "no usar en caso de incendio" |
+| Otros detalles | Planta baja: hall de ascensores, Centro Interno, Sala de Docentes, biblioteca y pasillo techado. Pisos: baños, zona de mesas (pisos 1 y 2), balcón (piso 1), oficinas (pisos 2 y 3), auditorio y laboratorio (piso 4), ascensores con cartel "no usar en caso de incendio" |
 
 ### 2. Más personas en movimiento
 | Requisito | Implementación |

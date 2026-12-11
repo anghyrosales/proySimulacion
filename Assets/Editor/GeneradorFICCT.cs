@@ -2,28 +2,32 @@ using System.Collections.Generic;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.AI;
 
-// Genera el edificio de la FICCT: planta baja + 4 pisos, aulas, baños, laboratorio,
-// escalera interior en U, escalera de emergencia exterior y patio (punto de encuentro).
+// Genera el edificio de la FICCT: planta baja + 4 pisos.
 // Menú: FICCT > Generar edificio. Borra y vuelve a crear el objeto "FICCT".
 //
-// Ejes: el pasillo va a lo largo de Z. Hacia +Z están oficinas, ascensores (izquierda, -X)
-// y escaleras (derecha, +X). Hacia -Z están los baños y la salida de emergencia.
+// Ejes: el pasillo va a lo largo de Z. Mirando hacia +Z (hacia las oficinas):
+//   izquierda (-X): ascensores y, afuera, el estacionamiento.
+//   derecha  (+X): escalera y, afuera, la plaza (punto de encuentro).
+//   atrás    (-Z): baños y escalera de emergencia exterior.
+// Pisos 1-4: aulas z 0..28 | ascensores (izq) y escalera (der) z 28..34 | frente z 34..40
+//   (piso 1: balcón, pisos 2-3: oficinas, piso 4: auditorio).
+// Planta baja: hall de ascensores, Centro Interno, Sala de Docentes, biblioteca y pasillo techado.
 public static class GeneradorFICCT
 {
-    // Medidas (metros)
     const float AltoPiso = 3.5f;
     const float Losa = 0.2f;
     const float Muro = 0.2f;
     const float AltoMuro = AltoPiso - Losa;
     const float AltoPuerta = 2.1f;
-    const int Niveles = 5;               // planta baja (0) + pisos 1 a 4
+    const int Niveles = 5;
 
-    const float X0 = -9.5f, X1 = 9.5f;   // ancho del edificio
-    const float Z0 = -6f, Z1 = 40f;      // largo del edificio
-    const float MedioPasillo = 1.5f;     // pasillo de 3 m
-    static readonly float[] LimitesAulas = { 0f, 7f, 14f, 21f, 28f }; // 4 aulas de 7 m por lado
+    const float X0 = -9.5f, X1 = 9.5f;
+    const float Z0 = -6f, Z1 = 40f;
+    const float MedioPasillo = 1.5f;
+    const float ZBloque = 28f, ZFrente = 34f;   // banda ascensores/escalera y banda del frente
+    const float XTramos = 3.1f;                 // desde aquí empiezan los tramos de la escalera
+    static readonly float[] LimitesAulas = { 0f, 7f, 14f, 21f, 28f };
 
     static Dictionary<string, Material> materiales;
     static int capaEscenario;
@@ -35,21 +39,15 @@ public static class GeneradorFICCT
         capaEscenario = LayerMask.NameToLayer("Escenario");
 
         GameObject viejo = GameObject.Find("FICCT");
-        if (viejo != null)
-        {
-            Undo.DestroyObjectImmediate(viejo);
-        }
+        if (viejo != null) Undo.DestroyObjectImmediate(viejo);
 
         GameObject raiz = new GameObject("FICCT");
         Undo.RegisterCreatedObjectUndo(raiz, "Generar FICCT");
         Transform zonas = Grupo("Zonas", raiz.transform);
 
-        for (int k = 0; k < Niveles; k++)
-        {
-            ConstruirNivel(k, raiz.transform, zonas);
-        }
+        ConstruirPlantaBaja(raiz.transform, zonas);
+        for (int k = 1; k < Niveles; k++) ConstruirPiso(k, raiz.transform, zonas);
 
-        // Techo
         Transform techo = Grupo("Techo", raiz.transform);
         float yTecho = Niveles * AltoPiso;
         Caja("Losa_Techo", techo, new Vector3(X0 - 0.1f, yTecho - Losa, Z0), new Vector3(X1 + 0.1f, yTecho, Z1 + 0.1f), "Concreto");
@@ -58,74 +56,139 @@ public static class GeneradorFICCT
         ConstruirEscaleraEmergencia(raiz.transform);
         ConstruirExterior(raiz.transform, zonas);
 
-        // NavMesh solo con los colisionadores del edificio.
         NavMeshSurface superficie = raiz.AddComponent<NavMeshSurface>();
         superficie.collectObjects = CollectObjects.Children;
-        superficie.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+        superficie.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
         superficie.BuildNavMesh();
-
-        Debug.Log("FICCT generada: 5 niveles, NavMesh horneado.");
+        Debug.Log("FICCT generada: planta baja + 4 pisos, NavMesh horneado.");
     }
 
-    // ---------------------------------------------------------------- Niveles
+    // ================================================================ Partes comunes
 
-    static void ConstruirNivel(int k, Transform raiz, Transform zonas)
+    static void BloqueAscensores(Transform nivel, float y)
+    {
+        Transform asc = Grupo("Ascensores", nivel);
+        Caja("Bloque", asc, new Vector3(X0, y, ZBloque), new Vector3(-MedioPasillo, y + AltoMuro, ZFrente), "ParedGris");
+        foreach (float z in new[] { 29.4f, 32.0f })
+            Caja("PuertaAscensor", asc, new Vector3(-1.5f, y, z - 0.6f), new Vector3(-1.42f, y + 2.2f, z + 0.6f), "Ascensor", false);
+    }
+
+    // Caja de la escalera: se entra directo desde el pasillo por un vano en x = 1.5.
+    static void MurosEscalera(Transform muros, float y)
+    {
+        MuroZ("Muro_Escalera_Pasillo", muros, MedioPasillo, ZBloque, ZFrente, y, AltoMuro, "Pared", new Hueco(28.8f, 31.2f, AltoPuerta));
+        MuroX("Muro_Escalera_Frente", muros, ZFrente, MedioPasillo, X1, y, AltoMuro, "Pared");
+        MuroX("Muro_Escalera_Atras", muros, ZBloque, MedioPasillo, X1, y, AltoMuro, "Pared");
+    }
+
+    // ================================================================ Planta baja
+
+    static void ConstruirPlantaBaja(Transform raiz, Transform zonas)
+    {
+        const float y = 0f;
+        Transform nivel = Grupo("PlantaBaja", raiz);
+        Transform muros = Grupo("Muros", nivel);
+        Transform mob = Grupo("Mobiliario", nivel);
+
+        Caja("Losa", nivel, new Vector3(X0, y - Losa, Z0), new Vector3(X1, y, Z1), "Ceramica");
+
+        // Fondo: puerta a la escalera de emergencia.
+        MuroX("Muro_Fondo", muros, Z0, X0, X1, y, AltoMuro, "Pared", new Hueco(-0.6f, 0.6f, AltoPuerta));
+        // Lado de la plaza: muro con un pequeño pasillo hacia la plaza al final del pasillo techado.
+        MuroZ("Muro_Este", muros, X1, Z0, Z1, y, AltoMuro, "Pared", new Hueco(-4f, -0.8f, AltoMuro));
+
+        BloqueAscensores(nivel, y);
+        MurosEscalera(muros, y);
+
+        // Centro Interno: a la izquierda al salir de la escalera (hacia las aulas).
+        MuroZ("Muro_CentroInterno", muros, MedioPasillo, 21f, ZBloque, y, AltoMuro, "Pared", new Hueco(25.6f, 26.6f, AltoPuerta));
+        MuroX("Muro_CentroInterno_Fondo", muros, 21f, MedioPasillo, X1, y, AltoMuro, "Pared");
+        Cartel(mob, "CENTRO INTERNO", new Vector3(1.38f, 2.5f, 26.1f), 90f);
+
+        // Sala de Docentes: a la derecha al salir de la escalera (hacia el frente).
+        MuroZ("Muro_SalaDocentes", muros, MedioPasillo, ZFrente, Z1, y, AltoMuro, "Pared", new Hueco(34.6f, 35.6f, AltoPuerta));
+        MuroX("Muro_SalaDocentes_Frente", muros, Z1, MedioPasillo, X1, y, AltoMuro, "Pared");
+        Cartel(mob, "SALA DE DOCENTES", new Vector3(1.38f, 2.5f, 35.1f), 90f);
+        Banca(mob, new Vector3(-0.9f, y, 37f), 2.4f, false);
+
+        // Biblioteca (2 aulas) junto al pasillo techado del lado del estacionamiento. Frente de vidrio (blindex).
+        MuroZ("Muro_Biblioteca_Pasillo", muros, -7.5f, 14f, ZBloque, y, AltoMuro, "Vidrio", new Hueco(15f, 16.8f, AltoPuerta));
+        MuroZ("Muro_Biblioteca_Interior", muros, -MedioPasillo, 14f, ZBloque, y, AltoMuro, "Pared");
+        MuroX("Muro_Biblioteca_Fondo", muros, 14f, -7.5f, -MedioPasillo, y, AltoMuro, "Pared");
+        string[] carreras = { "PanelAzul", "PanelVerde", "PanelRojo", "PanelCeleste" };
+        for (int i = 0; i < carreras.Length; i++)
+        {
+            float z = 18f + i * 2.4f;
+            Caja("PanelCarrera", mob, new Vector3(-7.66f, 0.3f, z), new Vector3(-7.62f, 2.8f, z + 1.9f), carreras[i], false);
+        }
+        Cartel(mob, "BIBLIOTECA", new Vector3(-7.7f, 2.5f, 15.9f), 90f);
+        Marcador(zonas, "PB_Biblioteca", new Vector3(-4.5f, y, 21f));
+
+        // Pasillo techado: columnas hacia el estacionamiento y bancas.
+        for (float z = -4f; z <= 26f; z += 5f)
+            Caja("Columna", mob, new Vector3(-9.5f, y, z - 0.25f), new Vector3(-9.0f, y + AltoMuro, z + 0.25f), "Pared");
+        Caja("Columna", mob, new Vector3(-9.5f, y, 36.75f), new Vector3(-9.0f, y + AltoMuro, 37.25f), "ParedGris");
+        foreach (float z in new[] { 3f, 10f })
+        {
+            Caja("Columna", mob, new Vector3(-5.75f, y, z - 0.25f), new Vector3(-5.25f, y + AltoMuro, z + 0.25f), "Pared");
+            Caja("Columna", mob, new Vector3(5.25f, y, z - 0.25f), new Vector3(5.75f, y + AltoMuro, z + 0.25f), "Pared");
+        }
+        Banca(mob, new Vector3(-7f, y, 6.5f), 3f, false);
+        Banca(mob, new Vector3(-4f, y, 6.5f), 3f, false);
+        Banca(mob, new Vector3(4f, y, 14f), 3f, false);
+        Banca(mob, new Vector3(7f, y, 14f), 3f, false);
+        Banca(mob, new Vector3(-6f, y, 37.5f), 4f, true);
+        Basurero(mob, new Vector3(-3f, y, 26.6f), "Azul");
+
+        Marcador(zonas, "PB_Hall", new Vector3(0f, y, 31f));
+        Marcador(zonas, "PB_Escalera", new Vector3(2.3f, y, 30f));
+        Marcador(zonas, "PB_SalidaEmergencia", new Vector3(0f, y, -5.2f));
+        Marcador(zonas, "PB_Centro", new Vector3(0f, y, 12f));
+        LucesTecho(nivel, y);
+    }
+
+    // ================================================================ Pisos 1 a 4
+
+    static void ConstruirPiso(int k, Transform raiz, Transform zonas)
     {
         float y = k * AltoPiso;
-        Transform nivel = Grupo(k == 0 ? "PlantaBaja" : $"Piso_{k}", raiz);
-        nivel.position = Vector3.zero;
-
-        // Losa del piso. En los pisos altos queda el hueco de la escalera interior.
-        if (k == 0)
-        {
-            Caja("Losa", nivel, new Vector3(X0, y - Losa, Z0), new Vector3(X1, y, Z1), "Ceramica");
-        }
-        else
-        {
-            Caja("Losa", nivel, new Vector3(X0, y - Losa, Z0), new Vector3(X1, y, 34.5f), "Ceramica");
-            Caja("Losa_Frente", nivel, new Vector3(X0, y - Losa, 34.5f), new Vector3(5.5f, y, Z1), "Ceramica");
-        }
-
-        // Muros exteriores
+        string p = "P" + k;
+        Transform nivel = Grupo($"Piso_{k}", raiz);
         Transform muros = Grupo("Muros", nivel);
-        MuroZ("Muro_Oeste", muros, X0, Z0, Z1, y, AltoMuro, "Pared");
-        MuroZ("Muro_Este", muros, X1, Z0, Z1, y, AltoMuro, "Pared");
-        if (k == 0)
-        {
-            // Salida principal, junto a la escalera.
-            MuroX("Muro_Frente", muros, Z1, X0, X1, y, AltoMuro, "Pared", new Hueco(3.4f, 5.2f, AltoPuerta));
-        }
-        else
-        {
-            MuroX("Muro_Frente", muros, Z1, X0, X1, y, AltoMuro, "Pared");
-        }
-        // Fondo: puerta hacia la escalera de emergencia (donde está la ventana).
+        Transform mob = Grupo("Mobiliario", nivel);
+
+        // Losa con el hueco de los tramos de la escalera.
+        Caja("Losa", nivel, new Vector3(X0, y - Losa, Z0), new Vector3(X1, y, ZBloque), "Ceramica");
+        Caja("Losa_Escalera", nivel, new Vector3(X0, y - Losa, ZBloque), new Vector3(XTramos, y, ZFrente), "Ceramica");
+        Caja("Losa_Frente", nivel, new Vector3(X0, y - Losa, ZFrente), new Vector3(X1, y, Z1), "Ceramica");
+
+        bool balcon = k == 1;
+        bool mesas = k == 1 || k == 2;
+        float zFinLados = balcon ? ZFrente : Z1;
+
+        // Muros exteriores con ventanas
+        MuroZ("Muro_Oeste", muros, X0, Z0, zFinLados, y, AltoMuro, "Pared", Ventanas(false));
+        MuroZ("Muro_Este", muros, X1, Z0, zFinLados, y, AltoMuro, "Pared", Ventanas(mesas));
+        if (!balcon) MuroX("Muro_Frente", muros, Z1, X0, X1, y, AltoMuro, "Pared");
         MuroX("Muro_Fondo", muros, Z0, X0, X1, y, AltoMuro, "Pared", new Hueco(-0.6f, 0.6f, AltoPuerta));
 
-        // Ascensores (izquierda) y caja de escalera (derecha) en todos los niveles.
-        MuroX("Muro_Ascensores", muros, 34f, X0, -5.5f, y, AltoMuro, "ParedGris");
-        MuroZ("Muro_Ascensores_Lado", muros, -5.5f, 34f, Z1, y, AltoMuro, "ParedGris");
-        PuertasAscensor(nivel, y);
-        MuroZ("Muro_Escalera", muros, 5.5f, 34f, Z1, y, AltoMuro, "Pared");
+        BloqueAscensores(nivel, y);
+        MurosEscalera(muros, y);
+        Marcador(zonas, p + "_Hall", new Vector3(0f, y, 31f));
+        Marcador(zonas, p + "_Escalera", new Vector3(2.3f, y, 30f));
+        Marcador(zonas, p + "_SalidaEmergencia", new Vector3(0f, y, -5.2f));
 
-        Marcador(zonas, k == 0 ? "PB_Hall" : $"P{k}_Hall", new Vector3(0f, y, 31f));
-        Marcador(zonas, k == 0 ? "PB_Escalera" : $"P{k}_Escalera", new Vector3(8.5f, y, 34.2f));
-        Marcador(zonas, k == 0 ? "PB_SalidaEmergencia" : $"P{k}_SalidaEmergencia", new Vector3(0f, y, -5.2f));
+        // Fondo del pasillo: puerta de vidrio doble hacia balcón / oficinas / auditorio.
+        MuroX("Muro_Frente_Pasillo", muros, ZFrente, -MedioPasillo, MedioPasillo, y, AltoMuro, "Vidrio", new Hueco(-1.1f, 1.1f, 2.3f));
 
-        if (k == 0)
+        if (balcon) Balcon(mob, y, zonas, p);
+        else if (k == 4) Auditorio(mob, y, zonas, p);
+        else
         {
-            // Planta baja: por ahora solo el cascarón con las dos salidas.
-            Marcador(zonas, "PB_Centro", new Vector3(0f, y, 15f));
-            return;
+            Oficinas(mob, y);
+            Marcador(zonas, p + "_Oficinas", new Vector3(0f, y, 36.5f));
         }
 
-        // Oficinas (piso 4: auditorio)
-        bool esAuditorio = k == 4;
-        MuroX(esAuditorio ? "Muro_Auditorio" : "Muro_Oficinas", muros, 34f, -5.5f, 5.5f, y, AltoMuro, "Pared",
-              new Hueco(esAuditorio ? -1f : -0.6f, esAuditorio ? 1f : 0.6f, AltoPuerta));
-        Marcador(zonas, esAuditorio ? $"P{k}_Auditorio" : $"P{k}_Oficinas", new Vector3(0f, y, 37f));
-
-        // Aulas a ambos lados del pasillo
         for (int lado = -1; lado <= 1; lado += 2)
         {
             string sufijo = lado < 0 ? "Izq" : "Der";
@@ -135,67 +198,135 @@ public static class GeneradorFICCT
 
             for (int i = 0; i < 4; i++)
             {
-                float a = LimitesAulas[i];
-                float b = LimitesAulas[i + 1];
+                float a = LimitesAulas[i], b = LimitesAulas[i + 1];
                 bool espacioEspecial = lado > 0 && i == 0; // junto al baño de hombres
 
-                if (espacioEspecial && (k == 1 || k == 2))
+                if (espacioEspecial && mesas)
                 {
-                    // Zona abierta con mesas (sin muro hacia el pasillo).
-                    Marcador(zonas, $"P{k}_Mesas", new Vector3(xCentro, y, (a + b) / 2f));
+                    EspacioMesas(mob, y);
+                    Marcador(zonas, p + "_Mesas", new Vector3(xCentro, y, (a + b) / 2f));
                     continue;
                 }
 
-                MuroZ($"Muro_Aula_{sufijo}{i + 1}", muros, xPasillo, a, b, y, AltoMuro, "Pared",
-                      new Hueco(b - 1.6f, b - 0.6f, AltoPuerta));
-
-                string nombre = espacioEspecial && k == 4 ? $"P{k}_Laboratorio" : $"P{k}_Aula_{sufijo}{i + 1}";
+                MuroZ($"Muro_Aula_{sufijo}{i + 1}", muros, xPasillo, a, b, y, AltoMuro, "Pared", new Hueco(b - 1.6f, b - 0.6f, AltoPuerta));
+                bool lab = espacioEspecial && k == 4;
+                string nombre = lab ? p + "_Laboratorio" : $"{p}_Aula_{sufijo}{i + 1}";
                 Marcador(zonas, nombre, new Vector3(xCentro, y, (a + b) / 2f));
                 Marcador(zonas, nombre + "_Puerta", new Vector3(lado * 0.8f, y, b - 1.1f));
+                if (!lab) Pupitres(mob, lado, a, y);
             }
 
-            // Divisiones entre aulas
+            // Divisiones entre aulas (la de z = 28 ya la ponen el bloque de ascensores y la caja de la escalera).
             foreach (float z in LimitesAulas)
             {
+                if (z >= ZBloque) continue;
                 MuroX($"Division_{sufijo}_{z}", muros, z, Mathf.Min(xPasillo, xFondo), Mathf.Max(xPasillo, xFondo), y, AltoMuro, "Pared");
             }
 
-            // Baños: mujeres a la izquierda (-X), hombres a la derecha (+X) mirando hacia el frente.
             string bano = lado < 0 ? "BanoMujeres" : "BanoHombres";
             MuroZ($"Muro_{bano}", muros, xPasillo, Z0, 0f, y, AltoMuro, "Pared", new Hueco(-2.2f, -1.2f, AltoPuerta));
-            Marcador(zonas, $"P{k}_{bano}", new Vector3(xCentro, y, -3f));
+            Marcador(zonas, $"{p}_{bano}", new Vector3(xCentro, y, -3f));
         }
 
-        // Pasillo: puntos de recorrido para las personas
-        for (int p = 0; p <= 4; p++)
-        {
-            Marcador(zonas, $"P{k}_Pasillo_{p}", new Vector3(0f, y, -3f + p * 7.5f));
-        }
+        for (int i = 0; i <= 4; i++)
+            Marcador(zonas, $"{p}_Pasillo_{i}", new Vector3(0f, y, -3f + i * 7.5f));
 
-        if (k == 4)
-        {
-            Laboratorio(nivel, y);
-        }
-
+        if (k == 4) Laboratorio(mob, y);
         LucesTecho(nivel, y);
     }
 
-    static void PuertasAscensor(Transform nivel, float y)
+    // Ventanas altas en las aulas; en el espacio de mesas, un ventanal más grande.
+    static Hueco[] Ventanas(bool ventanalMesas)
     {
-        Transform asc = Grupo("Ascensores", nivel);
-        foreach (float x in new[] { -8.4f, -6.6f })
-        {
-            Caja("PuertaAscensor", asc, new Vector3(x - 0.55f, y, 33.86f), new Vector3(x + 0.55f, y + 2.2f, 33.9f), "Ascensor", false);
-        }
+        var lista = new List<Hueco>();
+        if (ventanalMesas) lista.Add(new Hueco(0.8f, 6.2f, 2.6f, 0.9f));
+        else lista.Add(new Hueco(1.5f, 5.5f, 2.6f, 1.4f));
+        for (float z = 8.5f; z < ZBloque; z += 7f) lista.Add(new Hueco(z, z + 4f, 2.6f, 1.4f));
+        return lista.ToArray();
     }
 
-    static void Laboratorio(Transform nivel, float y)
+    static void Balcon(Transform mob, float y, Transform zonas, string p)
     {
-        Transform lab = Grupo("Laboratorio", nivel);
+        Baranda(mob, new Vector3(X0, y, Z1 - 0.1f), new Vector3(X1, y, Z1));
+        Baranda(mob, new Vector3(X0, y, ZFrente), new Vector3(X0 + 0.1f, y, Z1));
+        Baranda(mob, new Vector3(X1 - 0.1f, y, ZFrente), new Vector3(X1, y, Z1));
+        Caja("Columna", mob, new Vector3(-4.5f, y, 37.6f), new Vector3(-3.9f, y + AltoMuro, 38.2f), "Pared");
+        Caja("Columna", mob, new Vector3(3.9f, y, 37.6f), new Vector3(4.5f, y + AltoMuro, 38.2f), "Pared");
+        Banca(mob, new Vector3(-6.5f, y, 36.2f), 4.5f, true);
+        Banca(mob, new Vector3(0f, y, 38.6f), 5f, true);
+        Banca(mob, new Vector3(6.5f, y, 36.2f), 4.5f, true);
+        Basurero(mob, new Vector3(-2.2f, y, 35f), "Amarillo");
+        Basurero(mob, new Vector3(2.2f, y, 35f), "Verde");
+        Marcador(zonas, p + "_Balcon", new Vector3(0f, y, 36.5f));
+    }
+
+    static void Baranda(Transform padre, Vector3 min, Vector3 max)
+    {
+        Transform b = Grupo("Baranda", padre);
+        Caja("Pasamanos", b, new Vector3(min.x, min.y + 0.95f, min.z), new Vector3(max.x, min.y + 1.05f, max.z), "Madera", false);
+        for (int i = 1; i <= 3; i++)
+            Caja("Barra", b, new Vector3(min.x, min.y + 0.22f * i, min.z), new Vector3(max.x, min.y + 0.22f * i + 0.03f, max.z), "Metal", false);
+        Invisible("Colision", b, min, new Vector3(max.x, min.y + 1.1f, max.z));
+    }
+
+    static void Oficinas(Transform mob, float y)
+    {
+        Caja("Division", mob, new Vector3(3.9f, y, ZFrente), new Vector3(4.1f, y + AltoMuro, 38f), "Pared");
+        Caja("Division", mob, new Vector3(-4.1f, y, ZFrente), new Vector3(-3.9f, y + AltoMuro, 38f), "Pared");
+        Mesa(mob, new Vector3(-7.5f, y, 37.5f), new Vector3(-5f, y, 38.3f));
+        Mesa(mob, new Vector3(5f, y, 37.5f), new Vector3(7.5f, y, 38.3f));
+        Mesa(mob, new Vector3(-1.2f, y, 38.6f), new Vector3(1.2f, y, 39.4f));
+    }
+
+    // Auditorio del piso 4: filas de sillas con paleta mirando a la pizarra, cortinas azules.
+    static void Auditorio(Transform mob, float y, Transform zonas, string p)
+    {
+        Caja("Pizarra", mob, new Vector3(-9.38f, y + 0.9f, 35f), new Vector3(-9.34f, y + 2.2f, 39f), "Pizarra", false);
+        Caja("Cortinas", mob, new Vector3(-8f, y + 0.5f, 39.8f), new Vector3(9.3f, y + 3.1f, 39.88f), "Cortina", false);
+        for (float x = -6.5f; x <= 8f; x += 1.3f)
+            for (float z = 34.9f; z <= 39.2f; z += 0.85f)
+            {
+                if (Mathf.Abs(x) < 0.9f) continue;   // pasillo central
+                Silla(mob, new Vector3(x, y, z));
+            }
+        Marcador(zonas, p + "_Auditorio", new Vector3(0f, y, 37f));
+    }
+
+    static void Silla(Transform padre, Vector3 pos)
+    {
+        Transform s = Grupo("Silla", padre);
+        Caja("Asiento", s, pos + new Vector3(-0.22f, 0.42f, -0.22f), pos + new Vector3(0.22f, 0.47f, 0.22f), "SillaAzul", false);
+        Caja("Respaldo", s, pos + new Vector3(0.18f, 0.47f, -0.22f), pos + new Vector3(0.22f, 0.9f, 0.22f), "SillaAzul", false);
+        Caja("Paleta", s, pos + new Vector3(-0.3f, 0.7f, 0.1f), pos + new Vector3(0.05f, 0.73f, 0.35f), "Blanco", false);
+        Caja("Patas", s, pos + new Vector3(-0.2f, 0f, -0.2f), pos + new Vector3(0.2f, 0.42f, 0.2f), "Metal", false);
+    }
+
+    // Espacio de mesas junto al baño de hombres (pisos 1 y 2).
+    static void EspacioMesas(Transform mob, float y)
+    {
+        Mesa(mob, new Vector3(8.7f, y, 0.6f), new Vector3(9.4f, y, 6.4f));
+        Banca(mob, new Vector3(8f, y, 3.5f), 5.6f, false);
+        Mesa(mob, new Vector3(3.5f, y, 6.2f), new Vector3(8f, y, 6.9f));
+        Banca(mob, new Vector3(5.75f, y, 5.5f), 4.4f, true);
+        Banca(mob, new Vector3(4.2f, y, 2.8f), 3.5f, false);
+        Caja("Bebedero", mob, new Vector3(2.0f, y, 0.15f), new Vector3(2.4f, y + 1.1f, 0.5f), "Metal");
+    }
+
+    // Pupitres sin colisión (no estorban al NavMesh).
+    static void Pupitres(Transform mob, int lado, float zAula, float y)
+    {
+        for (int f = 0; f < 3; f++)
+            for (int c = 0; c < 3; c++)
+                Silla(mob, new Vector3(lado * (3.6f + c * 1.6f), y, zAula + 1.6f + f * 1.5f));
+    }
+
+    static void Laboratorio(Transform mob, float y)
+    {
+        Transform lab = Grupo("Laboratorio", mob);
         for (int fila = 0; fila < 3; fila++)
         {
             float z = 1.6f + fila * 2.1f;
-            Caja($"Mesa_{fila}", lab, new Vector3(3.2f, y, z - 0.35f), new Vector3(8.8f, y + 0.75f, z + 0.35f), "Madera");
+            Mesa(lab, new Vector3(3.2f, y, z - 0.35f), new Vector3(8.8f, y, z + 0.35f));
             for (int c = 0; c < 4; c++)
             {
                 float x = 3.9f + c * 1.4f;
@@ -208,37 +339,35 @@ public static class GeneradorFICCT
     {
         Transform luces = Grupo("Fluorescentes", nivel);
         for (float z = -4f; z <= 32f; z += 4f)
-        {
             Caja("Tubo", luces, new Vector3(-0.05f, y + AltoMuro - 0.06f, z - 0.6f), new Vector3(0.05f, y + AltoMuro, z + 0.6f), "Fluorescente", false);
-        }
     }
 
-    // ---------------------------------------------------------------- Escaleras
+    // ================================================================ Escaleras
 
-    // Escalera en U dentro de la caja derecha (x 5.5..9.5, z 34..40).
+    // Escalera en U dentro de la caja derecha (x 1.5..9.5, z 28..34):
+    // rellano junto al pasillo (x 1.6..3.1), tramo A hacia +X, descanso al fondo, tramo B de vuelta.
     static void ConstruirEscaleraInterior(Transform raiz)
     {
         Transform esc = Grupo("EscaleraInterior", raiz);
-        Caja("Divisor", esc, new Vector3(7.4f, 0f, 34.5f), new Vector3(7.6f, Niveles * AltoPiso - Losa, 38.5f), "Pared");
-
+        Caja("Divisor", esc, new Vector3(XTramos, 0f, 30.8f), new Vector3(7.1f, Niveles * AltoPiso - Losa, 31.2f), "Pared");
         for (int k = 0; k < Niveles - 1; k++)
         {
             float y = k * AltoPiso;
-            Tramo($"Tramo_{k}_A", esc, 7.6f, 9.4f, 34.5f, 38.5f, y, y + AltoPiso / 2f);
-            Caja($"Descanso_{k}", esc, new Vector3(5.6f, y + AltoPiso / 2f - Losa, 38.5f), new Vector3(9.4f, y + AltoPiso / 2f, 39.9f), "Granito");
-            Tramo($"Tramo_{k}_B", esc, 5.6f, 7.4f, 38.5f, 34.5f, y + AltoPiso / 2f, y + AltoPiso);
+            TramoX($"Tramo_{k}_A", esc, XTramos, 7.1f, 31.2f, 33.9f, y, y + AltoPiso / 2f);
+            Caja($"Descanso_{k}", esc, new Vector3(7.1f, y + AltoPiso / 2f - Losa, 28.1f), new Vector3(9.4f, y + AltoPiso / 2f, 33.9f), "Granito");
+            TramoX($"Tramo_{k}_B", esc, 7.1f, XTramos, 28.1f, 30.8f, y + AltoPiso / 2f, y + AltoPiso);
         }
+        Caja("Casilleros", esc, new Vector3(9.0f, 0f, 28.3f), new Vector3(9.4f, 1.6f, 29.6f), "ParedGris");
     }
 
     // Torre de emergencia exterior detrás de los baños (x -2..2, z -13..-6).
-    // Rellano de 1.5 m frente a la puerta de cada piso, tramos en U y salida a la calle en planta baja.
     static void ConstruirEscaleraEmergencia(Transform raiz)
     {
         Transform esc = Grupo("EscaleraEmergencia", raiz);
         float alto = Niveles * AltoPiso;
         const float zRellano = -7.5f, zDescanso = -11.5f, zFondo = -13f;
 
-        MuroZ("Muro_Oeste", esc, -2f, zFondo, Z0, 0f, alto, "Concreto", new Hueco(-9.4f, -7.8f, AltoPuerta)); // salida a la calle
+        MuroZ("Muro_Oeste", esc, -2f, zFondo, Z0, 0f, alto, "Concreto", new Hueco(-9.4f, -7.8f, AltoPuerta));
         MuroZ("Muro_Este", esc, 2f, zFondo, Z0, 0f, alto, "Concreto");
         MuroX("Muro_Fondo", esc, zFondo, -2f, 2f, 0f, alto, "Concreto");
         Caja("Techo", esc, new Vector3(-2.1f, alto - Losa, zFondo - 0.1f), new Vector3(2.1f, alto, Z0), "Concreto");
@@ -248,56 +377,104 @@ public static class GeneradorFICCT
         for (int k = 0; k < Niveles - 1; k++)
         {
             float y = k * AltoPiso;
-            Tramo($"Tramo_{k}_A", esc, 0.1f, 1.9f, zRellano, zDescanso, y, y + AltoPiso / 2f);
+            TramoZ($"Tramo_{k}_A", esc, 0.1f, 1.9f, zRellano, zDescanso, y, y + AltoPiso / 2f);
             Caja($"Descanso_{k}", esc, new Vector3(-1.9f, y + AltoPiso / 2f - Losa, zFondo + 0.1f), new Vector3(1.9f, y + AltoPiso / 2f, zDescanso), "Concreto");
-            Tramo($"Tramo_{k}_B", esc, -1.9f, -0.1f, zDescanso, zRellano, y + AltoPiso / 2f, y + AltoPiso);
+            TramoZ($"Tramo_{k}_B", esc, -1.9f, -0.1f, zDescanso, zRellano, y + AltoPiso / 2f, y + AltoPiso);
             Caja($"Rellano_{k + 1}", esc, new Vector3(-1.9f, y + AltoPiso - Losa, zRellano), new Vector3(1.9f, y + AltoPiso, Z0), "Concreto");
         }
         Marcador(Grupo("Zonas_Emergencia", esc), "SalidaTorre", new Vector3(-3f, 0f, -8.6f));
     }
 
-    // Un tramo: rampa invisible (para caminar y para el NavMesh) + escalones visibles.
-    static void Tramo(string nombre, Transform padre, float xMin, float xMax, float zIni, float zFin, float yIni, float yFin)
+    // Tramo que avanza en X (de xIni a xFin), con ancho entre zMin y zMax.
+    static void TramoX(string nombre, Transform padre, float xIni, float xFin, float zMin, float zMax, float yIni, float yFin)
     {
         Transform tramo = Grupo(nombre, padre);
-        float dz = zFin - zIni;
-        float dy = yFin - yIni;
-
-        GameObject rampa = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        rampa.name = "Rampa";
-        rampa.transform.SetParent(tramo, false);
-        Vector3 direccion = new Vector3(0f, dy, dz);
-        rampa.transform.rotation = Quaternion.LookRotation(direccion.normalized, Vector3.up);
-        rampa.transform.position = new Vector3((xMin + xMax) / 2f, (yIni + yFin) / 2f, (zIni + zFin) / 2f) - rampa.transform.up * 0.1f;
-        rampa.transform.localScale = new Vector3(xMax - xMin, 0.2f, direccion.magnitude);
-        rampa.GetComponent<MeshRenderer>().enabled = false;
-        AplicarCapa(rampa);
-
-        const int escalones = 10;
-        for (int i = 0; i < escalones; i++)
+        Rampa(tramo, new Vector3(xFin - xIni, yFin - yIni, 0f), zMax - zMin,
+              new Vector3((xIni + xFin) / 2f, (yIni + yFin) / 2f, (zMin + zMax) / 2f));
+        const int n = 10;
+        for (int i = 0; i < n; i++)
         {
-            float zA = zIni + dz * i / escalones;
-            float zB = zIni + dz * (i + 1) / escalones;
-            float yArriba = yIni + dy * (i + 1) / escalones;
-            Caja($"Escalon_{i}", tramo,
-                 new Vector3(xMin, yArriba - dy / escalones - 0.15f, Mathf.Min(zA, zB)),
+            float xA = xIni + (xFin - xIni) * i / n, xB = xIni + (xFin - xIni) * (i + 1) / n;
+            float yArriba = yIni + (yFin - yIni) * (i + 1) / n;
+            Caja($"Escalon_{i}", tramo, new Vector3(Mathf.Min(xA, xB), yArriba - (yFin - yIni) / n - 0.15f, zMin),
+                 new Vector3(Mathf.Max(xA, xB), yArriba, zMax), "Granito", false);
+        }
+    }
+
+    // Tramo que avanza en Z (de zIni a zFin), con ancho entre xMin y xMax.
+    static void TramoZ(string nombre, Transform padre, float xMin, float xMax, float zIni, float zFin, float yIni, float yFin)
+    {
+        Transform tramo = Grupo(nombre, padre);
+        Rampa(tramo, new Vector3(0f, yFin - yIni, zFin - zIni), xMax - xMin,
+              new Vector3((xMin + xMax) / 2f, (yIni + yFin) / 2f, (zIni + zFin) / 2f));
+        const int n = 10;
+        for (int i = 0; i < n; i++)
+        {
+            float zA = zIni + (zFin - zIni) * i / n, zB = zIni + (zFin - zIni) * (i + 1) / n;
+            float yArriba = yIni + (yFin - yIni) * (i + 1) / n;
+            Caja($"Escalon_{i}", tramo, new Vector3(xMin, yArriba - (yFin - yIni) / n - 0.15f, Mathf.Min(zA, zB)),
                  new Vector3(xMax, yArriba, Mathf.Max(zA, zB)), "Granito", false);
         }
     }
 
-    // ---------------------------------------------------------------- Exterior
+    // Rampa invisible: es lo que se pisa (jugador y NavMesh); los escalones son solo visuales.
+    static void Rampa(Transform tramo, Vector3 direccion, float ancho, Vector3 centro)
+    {
+        GameObject rampa = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        rampa.name = "Rampa";
+        rampa.transform.SetParent(tramo, false);
+        rampa.transform.rotation = Quaternion.LookRotation(direccion.normalized, Vector3.up);
+        rampa.transform.position = centro - rampa.transform.up * 0.1f;
+        rampa.transform.localScale = new Vector3(ancho, 0.2f, direccion.magnitude);
+        rampa.GetComponent<MeshRenderer>().enabled = false;
+        AplicarCapa(rampa);
+    }
+
+    // ================================================================ Exterior
 
     static void ConstruirExterior(Transform raiz, Transform zonas)
     {
         Transform ext = Grupo("Exterior", raiz);
         Caja("Cesped", ext, new Vector3(-40f, -0.3f, -30f), new Vector3(40f, -0.01f, 75f), "Cesped");
-        Caja("Patio", ext, new Vector3(-12f, -0.2f, Z1), new Vector3(12f, 0f, 60f), "Concreto");
-        Caja("Vereda_Oeste", ext, new Vector3(-12f, -0.2f, -15f), new Vector3(X0, 0f, Z1), "Concreto");
-        Caja("Vereda_Fondo", ext, new Vector3(X0, -0.2f, -15f), new Vector3(X1, 0f, -13f), "Concreto");
-        Caja("PuntoEncuentro", ext, new Vector3(-6f, 0f, 48f), new Vector3(6f, 0.02f, 56f), "PuntoEncuentro", false);
-        Marcador(zonas, "PuntoEncuentro", new Vector3(0f, 0f, 52f));
 
-        // Límites invisibles del escenario
+        Caja("Frente", ext, new Vector3(-14f, -0.2f, Z1), new Vector3(33f, 0f, 56f), "Ladrillo");
+        Caja("Plaza", ext, new Vector3(X1, -0.2f, -16f), new Vector3(33f, 0f, Z1), "Ladrillo");
+        Caja("Estacionamiento", ext, new Vector3(-22f, -0.2f, -16f), new Vector3(X0, 0f, Z1), "Concreto");
+        Caja("Vereda_Fondo", ext, new Vector3(X0, -0.2f, -16f), new Vector3(X1, 0f, -13f), "Ladrillo");
+
+        // Punto de encuentro en la plaza (lado de la escalera).
+        Caja("PuntoEncuentro", ext, new Vector3(15f, 0f, 8f), new Vector3(27f, 0.02f, 22f), "PuntoEncuentro", false);
+        Marcador(zonas, "PuntoEncuentro", new Vector3(21f, 0f, 15f));
+
+        Transform plaza = Grupo("Plaza_Mobiliario", ext);
+        for (float z = -12f; z <= 36f; z += 8f)
+        {
+            Arbol(plaza, new Vector3(12.5f, 0f, z));
+            Arbol(plaza, new Vector3(30f, 0f, z + 4f));
+        }
+        Banca(plaza, new Vector3(17f, 0f, 26f), 3f, true);
+        Banca(plaza, new Vector3(25f, 0f, 26f), 3f, true);
+        Banca(plaza, new Vector3(17f, 0f, 4f), 3f, true);
+        Banca(plaza, new Vector3(25f, 0f, 4f), 3f, true);
+        for (float z = -8f; z <= 36f; z += 11f) Farola(plaza, new Vector3(28.5f, 0f, z));
+
+        Transform cerco = Grupo("CercoCancha", ext);
+        for (float z = -15f; z <= 55f; z += 5f)
+            Caja("Poste", cerco, new Vector3(33f, 0f, z - 0.1f), new Vector3(33.2f, 5f, z + 0.1f), "Metal", false);
+        Caja("Malla", cerco, new Vector3(33.05f, 0.6f, -15f), new Vector3(33.1f, 5f, 55f), "Malla", false);
+        Invisible("Colision", cerco, new Vector3(33f, 0f, -16f), new Vector3(33.3f, 5f, 56f));
+        Caja("Cancha", ext, new Vector3(33.3f, -0.15f, -15f), new Vector3(40f, 0.01f, 55f), "Cancha", false);
+
+        Transform est = Grupo("Estacionamiento_Mobiliario", ext);
+        foreach (float z in new[] { 6f, 12f, 18f, 24f })
+            Caja("Auto", est, new Vector3(-17f, 0f, z - 1f), new Vector3(-13f, 1.5f, z + 1f), z % 12 == 0 ? "AutoBlanco" : "AutoGris");
+        for (int i = 0; i < 3; i++)
+        {
+            float z = 32f + i * 1.2f;
+            Caja("Mastil", est, new Vector3(-11.05f, 0f, z - 0.05f), new Vector3(-10.95f, 7f, z + 0.05f), "Metal", false);
+            Caja("Bandera", est, new Vector3(-11.02f, 5.2f, z), new Vector3(-10.98f, 6.8f, z + 1.0f), i == 0 ? "PanelRojo" : i == 1 ? "Amarillo" : "Verde", false);
+        }
+
         Transform limites = Grupo("Limites", ext);
         Invisible("Limite_Oeste", limites, new Vector3(-40.5f, 0f, -30f), new Vector3(-40f, 6f, 75f));
         Invisible("Limite_Este", limites, new Vector3(40f, 0f, -30f), new Vector3(40.5f, 6f, 75f));
@@ -305,46 +482,109 @@ public static class GeneradorFICCT
         Invisible("Limite_Norte", limites, new Vector3(-40f, 0f, 75f), new Vector3(40f, 6f, 75.5f));
     }
 
-    // ---------------------------------------------------------------- Ayudas
+    static void Arbol(Transform padre, Vector3 pos)
+    {
+        Transform a = Grupo("Arbol", padre);
+        GameObject tronco = Primitiva(PrimitiveType.Cylinder, "Tronco", a, "Tronco");
+        tronco.transform.position = pos + new Vector3(0f, 1.5f, 0f);
+        tronco.transform.localScale = new Vector3(0.35f, 1.5f, 0.35f);
+        GameObject copa = Primitiva(PrimitiveType.Sphere, "Copa", a, "Copa");
+        Object.DestroyImmediate(copa.GetComponent<Collider>());
+        copa.transform.position = pos + new Vector3(0f, 4.2f, 0f);
+        copa.transform.localScale = new Vector3(4.5f, 3f, 4.5f);
+    }
+
+    static void Farola(Transform padre, Vector3 pos)
+    {
+        Caja("Farola", padre, pos + new Vector3(-0.06f, 0f, -0.06f), pos + new Vector3(0.06f, 4f, 0.06f), "Metal");
+        Caja("Lampara", padre, pos + new Vector3(-0.25f, 4f, -0.25f), pos + new Vector3(0.25f, 4.4f, 0.25f), "Monitor", false);
+    }
+
+    // ================================================================ Mobiliario
+
+    // Banca de listones de madera a lo largo de X (alongX) o de Z. El collider invisible es alto
+    // para que las personas del NavMesh la rodeen en vez de pasar por encima.
+    static void Banca(Transform padre, Vector3 centro, float largo, bool alongX)
+    {
+        Transform b = Grupo("Banca", padre);
+        Vector3 medio = alongX ? new Vector3(largo / 2f, 0f, 0.25f) : new Vector3(0.25f, 0f, largo / 2f);
+        Caja("Asiento", b, centro - medio + Vector3.up * 0.4f, centro + medio + Vector3.up * 0.47f, "Madera", false);
+        Vector3 pata = alongX ? new Vector3(0.05f, 0f, 0.22f) : new Vector3(0.22f, 0f, 0.05f);
+        Vector3 desp = alongX ? new Vector3(largo / 2f - 0.3f, 0f, 0f) : new Vector3(0f, 0f, largo / 2f - 0.3f);
+        Caja("Pata", b, centro - desp - pata, centro - desp + pata + Vector3.up * 0.4f, "Metal", false);
+        Caja("Pata", b, centro + desp - pata, centro + desp + pata + Vector3.up * 0.4f, "Metal", false);
+        Invisible("Colision", b, centro - medio, centro + medio + Vector3.up * 0.9f);
+    }
+
+    static void Mesa(Transform padre, Vector3 min, Vector3 max)
+    {
+        Transform m = Grupo("Mesa", padre);
+        Caja("Tablero", m, new Vector3(min.x, min.y + 0.72f, min.z), new Vector3(max.x, min.y + 0.77f, max.z), "Blanco", false);
+        Caja("Pata", m, new Vector3(min.x + 0.05f, min.y, min.z + 0.05f), new Vector3(min.x + 0.1f, min.y + 0.72f, max.z - 0.05f), "Metal", false);
+        Caja("Pata", m, new Vector3(max.x - 0.1f, min.y, min.z + 0.05f), new Vector3(max.x - 0.05f, min.y + 0.72f, max.z - 0.05f), "Metal", false);
+        Invisible("Colision", m, min, new Vector3(max.x, min.y + 0.9f, max.z));
+    }
+
+    static void Basurero(Transform padre, Vector3 pos, string mat)
+    {
+        Caja("Basurero", padre, pos + new Vector3(-0.22f, 0f, -0.22f), pos + new Vector3(0.22f, 0.85f, 0.22f), mat);
+    }
+
+    // Cartel de texto sobre una pared (rotY = 90: se lee mirando hacia +X).
+    static void Cartel(Transform padre, string texto, Vector3 pos, float rotY)
+    {
+        GameObject g = new GameObject("Cartel_" + texto);
+        g.transform.SetParent(padre, false);
+        g.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, rotY, 0f));
+        var t = g.AddComponent<TMPro.TextMeshPro>();
+        t.text = texto;
+        t.fontSize = 1.6f;
+        t.color = new Color(0.15f, 0.35f, 0.7f);
+        t.alignment = TMPro.TextAlignmentOptions.Center;
+        t.rectTransform.sizeDelta = new Vector2(3f, 0.6f);
+    }
+
+    // ================================================================ Ayudas de construcción
 
     struct Hueco
     {
-        public float desde, hasta, alto;
-        public Hueco(float desde, float hasta, float alto) { this.desde = desde; this.hasta = hasta; this.alto = alto; }
+        public float desde, hasta, alto, antepecho;   // antepecho > 0: es una ventana (con vidrio)
+        public Hueco(float desde, float hasta, float alto, float antepecho = 0f)
+        { this.desde = desde; this.hasta = hasta; this.alto = alto; this.antepecho = antepecho; }
     }
 
-    // Muro a lo largo de Z (x fijo), con huecos de puerta.
     static void MuroZ(string nombre, Transform padre, float x, float zA, float zB, float y, float alto, string mat, params Hueco[] huecos)
     {
         Transform muro = Grupo(nombre, padre);
         float h = Muro / 2f;
         float cursor = zA;
-        foreach (Hueco hueco in huecos)
+        foreach (Hueco hu in huecos)
         {
-            if (hueco.desde > cursor)
-                Caja("Tramo", muro, new Vector3(x - h, y, cursor), new Vector3(x + h, y + alto, hueco.desde), mat);
-            Caja("Dintel", muro, new Vector3(x - h, y + hueco.alto, hueco.desde), new Vector3(x + h, y + alto, hueco.hasta), mat);
-            cursor = hueco.hasta;
+            if (hu.hasta <= zA || hu.desde >= zB) continue;
+            if (hu.desde > cursor) Caja("Tramo", muro, new Vector3(x - h, y, cursor), new Vector3(x + h, y + alto, hu.desde), mat);
+            if (hu.antepecho > 0f)
+            {
+                Caja("Antepecho", muro, new Vector3(x - h, y, hu.desde), new Vector3(x + h, y + hu.antepecho, hu.hasta), mat);
+                Caja("Vidrio", muro, new Vector3(x - 0.02f, y + hu.antepecho, hu.desde), new Vector3(x + 0.02f, y + hu.alto, hu.hasta), "Vidrio");
+            }
+            if (hu.alto < alto) Caja("Dintel", muro, new Vector3(x - h, y + hu.alto, hu.desde), new Vector3(x + h, y + alto, hu.hasta), mat);
+            cursor = hu.hasta;
         }
-        if (zB > cursor)
-            Caja("Tramo", muro, new Vector3(x - h, y, cursor), new Vector3(x + h, y + alto, zB), mat);
+        if (zB > cursor) Caja("Tramo", muro, new Vector3(x - h, y, cursor), new Vector3(x + h, y + alto, zB), mat);
     }
 
-    // Muro a lo largo de X (z fijo), con huecos de puerta.
     static void MuroX(string nombre, Transform padre, float z, float xA, float xB, float y, float alto, string mat, params Hueco[] huecos)
     {
         Transform muro = Grupo(nombre, padre);
         float h = Muro / 2f;
         float cursor = xA;
-        foreach (Hueco hueco in huecos)
+        foreach (Hueco hu in huecos)
         {
-            if (hueco.desde > cursor)
-                Caja("Tramo", muro, new Vector3(cursor, y, z - h), new Vector3(hueco.desde, y + alto, z + h), mat);
-            Caja("Dintel", muro, new Vector3(hueco.desde, y + hueco.alto, z - h), new Vector3(hueco.hasta, y + alto, z + h), mat);
-            cursor = hueco.hasta;
+            if (hu.desde > cursor) Caja("Tramo", muro, new Vector3(cursor, y, z - h), new Vector3(hu.desde, y + alto, z + h), mat);
+            if (hu.alto < alto) Caja("Dintel", muro, new Vector3(hu.desde, y + hu.alto, z - h), new Vector3(hu.hasta, y + alto, z + h), mat);
+            cursor = hu.hasta;
         }
-        if (xB > cursor)
-            Caja("Tramo", muro, new Vector3(cursor, y, z - h), new Vector3(xB, y + alto, z + h), mat);
+        if (xB > cursor) Caja("Tramo", muro, new Vector3(cursor, y, z - h), new Vector3(xB, y + alto, z + h), mat);
     }
 
     static GameObject Caja(string nombre, Transform padre, Vector3 min, Vector3 max, string mat, bool colision = true)
@@ -362,6 +602,16 @@ public static class GeneradorFICCT
         }
         AplicarCapa(caja);
         return caja;
+    }
+
+    static GameObject Primitiva(PrimitiveType tipo, string nombre, Transform padre, string mat)
+    {
+        GameObject g = GameObject.CreatePrimitive(tipo);
+        g.name = nombre;
+        g.transform.SetParent(padre, false);
+        g.GetComponent<Renderer>().sharedMaterial = materiales[mat];
+        AplicarCapa(g);
+        return g;
     }
 
     static void Invisible(string nombre, Transform padre, Vector3 min, Vector3 max)
@@ -388,16 +638,16 @@ public static class GeneradorFICCT
 
     static void AplicarCapa(GameObject go)
     {
-        if (capaEscenario >= 0)
-            go.layer = capaEscenario;
+        if (capaEscenario >= 0) go.layer = capaEscenario;
     }
+
+    // ================================================================ Materiales
 
     static void CrearMateriales()
     {
         materiales = new Dictionary<string, Material>();
         const string carpeta = "Assets/Materiales/FICCT";
-        if (!AssetDatabase.IsValidFolder(carpeta))
-            AssetDatabase.CreateFolder("Assets/Materiales", "FICCT");
+        if (!AssetDatabase.IsValidFolder(carpeta)) AssetDatabase.CreateFolder("Assets/Materiales", "FICCT");
 
         Material(carpeta, "Ceramica", "#A7ABAF", 0.35f);
         Material(carpeta, "Pared", "#EDEDE9", 0.1f);
@@ -409,6 +659,27 @@ public static class GeneradorFICCT
         Material(carpeta, "Cesped", "#5D8A3A", 0.05f);
         Material(carpeta, "PuntoEncuentro", "#2E9E4F", 0.1f);
         Material(carpeta, "Monitor", "#1C1C1F", 0.6f);
+        Material(carpeta, "Ladrillo", "#A9533E", 0.1f);
+        Material(carpeta, "Metal", "#9AA0A6", 0.6f);
+        Material(carpeta, "Blanco", "#F2F2F2", 0.3f);
+        Material(carpeta, "SillaAzul", "#2E4FA8", 0.3f);
+        Material(carpeta, "Cortina", "#2B3A6B", 0.1f);
+        Material(carpeta, "Pizarra", "#FAFAFA", 0.7f);
+        Material(carpeta, "Amarillo", "#E0B300", 0.3f);
+        Material(carpeta, "Verde", "#2E8B3E", 0.3f);
+        Material(carpeta, "Azul", "#2456A6", 0.3f);
+        Material(carpeta, "Tronco", "#5B4632", 0.1f);
+        Material(carpeta, "Copa", "#3E7B2E", 0.05f);
+        Material(carpeta, "AutoBlanco", "#E8E8E8", 0.7f);
+        Material(carpeta, "AutoGris", "#7C8087", 0.7f);
+        Material(carpeta, "PanelAzul", "#2F6DB5", 0.2f);
+        Material(carpeta, "PanelVerde", "#5DBB3A", 0.2f);
+        Material(carpeta, "PanelRojo", "#D9534F", 0.2f);
+        Material(carpeta, "PanelCeleste", "#3AB0C9", 0.2f);
+        Material(carpeta, "Cancha", "#4E9A3A", 0.05f);
+        Transparente(Material(carpeta, "Vidrio", "#BFD9E6", 0.9f), 0.25f);
+        Transparente(Material(carpeta, "Malla", "#5E6670", 0.2f), 0.35f);
+
         Material fluo = Material(carpeta, "Fluorescente", "#FFFFFF", 0.2f);
         fluo.EnableKeyword("_EMISSION");
         fluo.SetColor("_EmissionColor", Color.white * 1.5f);
@@ -432,5 +703,22 @@ public static class GeneradorFICCT
         EditorUtility.SetDirty(m);
         materiales[nombre] = m;
         return m;
+    }
+
+    // Material URP Lit transparente (vidrio, malla del cerco).
+    static void Transparente(Material m, float alfa)
+    {
+        Color c = m.GetColor("_BaseColor");
+        c.a = alfa;
+        m.SetColor("_BaseColor", c);
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", 0f);
+        m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        m.SetOverrideTag("RenderType", "Transparent");
+        EditorUtility.SetDirty(m);
     }
 }

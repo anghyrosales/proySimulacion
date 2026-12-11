@@ -20,13 +20,22 @@ public class ControladorPrimeraPersona : MonoBehaviour
     [SerializeField] float sensibilidad = 0.12f;
     [SerializeField] float limiteVertical = 85f;
 
+    [Header("Agacharse (C o Ctrl)")]
+    [SerializeField] float alturaDePie = 1.8f;
+    [SerializeField] float alturaAgachado = 1.0f;
+    [SerializeField] float velocidadAgachado = 1.6f;
+
     CharacterController controlador;
     float velocidadVertical;
     float giroVertical;
+    float alturaCamaraDePie;
+
+    public bool Agachado { get; private set; }
 
     void Awake()
     {
         controlador = GetComponent<CharacterController>();
+        alturaCamaraDePie = camara.localPosition.y;
     }
 
     void OnEnable()
@@ -46,8 +55,25 @@ public class ControladorPrimeraPersona : MonoBehaviour
 
     void Update()
     {
+        Agacharse();
         Mirar();
         Mover();
+    }
+
+    // Agachado la cabeza queda por debajo del humo, pero se camina más lento.
+    void Agacharse()
+    {
+        bool quiere = Keyboard.current.cKey.isPressed || Keyboard.current.leftCtrlKey.isPressed;
+        // Para ponerse de pie tiene que haber espacio arriba.
+        if (!quiere && Agachado && Physics.SphereCast(transform.position + Vector3.up * 0.5f, 0.25f, Vector3.up, out _, alturaDePie - 0.5f, ~(1 << gameObject.layer), QueryTriggerInteraction.Ignore))
+            quiere = true;
+        Agachado = quiere;
+
+        float altura = Agachado ? alturaAgachado : alturaDePie;
+        controlador.height = Mathf.MoveTowards(controlador.height, altura, 4f * Time.deltaTime);
+        controlador.center = new Vector3(0f, controlador.height / 2f, 0f);
+        float yCamara = alturaCamaraDePie - (alturaDePie - controlador.height);
+        camara.localPosition = new Vector3(camara.localPosition.x, yCamara, camara.localPosition.z);
     }
 
     void Mirar()
@@ -63,7 +89,7 @@ public class ControladorPrimeraPersona : MonoBehaviour
     void Mover()
     {
         Vector2 entrada = accionMover.action.ReadValue<Vector2>();
-        float velocidad = accionCorrer.action.IsPressed() ? velocidadCorrer : velocidadCaminar;
+        float velocidad = Agachado ? velocidadAgachado : accionCorrer.action.IsPressed() ? velocidadCorrer : velocidadCaminar;
 
         // Convierte la tecla pulsada en una dirección según hacia dónde mira el jugador.
         Vector3 direccion = transform.right * entrada.x + transform.forward * entrada.y;

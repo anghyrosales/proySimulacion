@@ -30,12 +30,14 @@ public static class GeneradorFICCT
     static readonly float[] LimitesAulas = { 0f, 7f, 14f, 21f, 28f };
 
     static Dictionary<string, Material> materiales;
+    static Texture2D texAzulejo, texLadrillo;
     static int capaEscenario;
 
     [MenuItem("FICCT/Generar edificio")]
     public static void Generar()
     {
         CrearMateriales();
+        CrearTexturas();
         capaEscenario = LayerMask.NameToLayer("Escenario");
 
         GameObject viejo = GameObject.Find("FICCT");
@@ -145,6 +147,7 @@ public static class GeneradorFICCT
         foreach (float z in new[] { 35.6f, 37.1f, 38.6f })
             Banca(mob, new Vector3(-5f, y, z), 4f, true);
 
+        Cartel(mob, "PLANTA BAJA", new Vector3(-1.37f, 2.75f, 33.0f), -90f, true, 2.0f);
         Marcador(zonas, "PB_Hall", new Vector3(0f, y, 31f));
         Marcador(zonas, "PB_Escalera", new Vector3(2.3f, y, 30f));
         Marcador(zonas, "PB_SalidaEmergencia", new Vector3(0f, y, -5.2f));
@@ -220,6 +223,8 @@ public static class GeneradorFICCT
                 Marcador(zonas, nombre, new Vector3(xCentro, y, (a + b) / 2f));
                 Marcador(zonas, nombre + "_Puerta", new Vector3(lado * 0.8f, y, b - 1.1f));
                 if (!lab) Pupitres(mob, lado, a, y);
+                PlacaAula(mob, lado, b - 1.6f, y, lab ? "LAB" : $"{k}{(lado < 0 ? 1 : 2)}{i + 1}");
+                DiarioMural(mob, lado, a + 3f, y);
             }
 
             // Divisiones entre aulas (la de z = 28 ya la ponen el bloque de ascensores y la caja de la escalera).
@@ -236,6 +241,12 @@ public static class GeneradorFICCT
 
         for (int i = 0; i <= 4; i++)
             Marcador(zonas, $"{p}_Pasillo_{i}", new Vector3(0f, y, -3f + i * 7.5f));
+
+        // Gabinete contra incendios con su cañería roja y el número de piso junto a los ascensores.
+        Caja("Gabinete", mob, new Vector3(-1.5f, y + 0.9f, 25.2f), new Vector3(-1.38f, y + 1.6f, 25.8f), "Pulsador", false);
+        Caja("Vidrio", mob, new Vector3(-1.39f, y + 0.95f, 25.25f), new Vector3(-1.37f, y + 1.55f, 25.75f), "Vidrio", false);
+        Caja("Caneria", mob, new Vector3(-1.48f, y, 24.9f), new Vector3(-1.4f, y + AltoMuro, 24.98f), "Pulsador", false);
+        Cartel(mob, $"PISO {k}", new Vector3(-1.37f, y + 2.75f, 33.0f), -90f, true, 2.4f);
 
         if (k == 4)
         {
@@ -486,6 +497,8 @@ public static class GeneradorFICCT
             Caja("Bandera", est, new Vector3(-11.02f, 5.2f, z), new Vector3(-10.98f, 6.8f, z + 1.0f), i == 0 ? "PanelRojo" : i == 1 ? "Amarillo" : "Verde", false);
         }
 
+        Vegetacion(ext);
+
         Transform limites = Grupo("Limites", ext);
         Invisible("Limite_Oeste", limites, new Vector3(-40.5f, 0f, -30f), new Vector3(-40f, 6f, 75f));
         Invisible("Limite_Este", limites, new Vector3(40f, 0f, -30f), new Vector3(40.5f, 6f, 75f));
@@ -493,16 +506,85 @@ public static class GeneradorFICCT
         Invisible("Limite_Norte", limites, new Vector3(-40f, 0f, 75f), new Vector3(40f, 6f, 75.5f));
     }
 
-    static void Arbol(Transform padre, Vector3 pos)
+    static void Vegetacion(Transform ext)
+    {
+        Transform v = Grupo("Vegetacion", ext);
+        Random.InitState(11);
+        // Frente: árboles, palmeras, jardineras y farolas a los lados del camino de entrada.
+        foreach (float x in new[] { -12f, -7f, 6f, 11f, 16f, 22f })
+            Arbol(v, new Vector3(x, 0f, 51f + Random.Range(-1f, 2f)), Random.Range(0.8f, 1.25f));
+        Palmera(v, new Vector3(-4f, 0f, 53f));
+        Palmera(v, new Vector3(3.5f, 0f, 53.5f));
+        foreach (float x in new[] { -8f, 4.5f })
+        {
+            Caja("Jardinera", v, new Vector3(x, 0f, 41.2f), new Vector3(x + 4f, 0.5f, 42.4f), "Concreto");
+            for (int i = 0; i < 3; i++) Arbusto(v, new Vector3(x + 0.7f + i * 1.3f, 0.5f, 41.8f));
+        }
+        foreach (float x in new[] { -6f, 6f }) Farola(v, new Vector3(x, 0f, 46f));
+        Basurero(v, new Vector3(2.5f, 0f, 44f), "Verde");
+        Basurero(v, new Vector3(-2.5f, 0f, 44f), "Amarillo");
+        Banca(v, new Vector3(-9f, 0f, 47f), 3f, true);
+        Banca(v, new Vector3(12f, 0f, 47f), 3f, true);
+
+        // Costado del estacionamiento: fila de árboles sobre el césped y arbustos.
+        for (float z = -12f; z <= 48f; z += 7f)
+            Arbol(v, new Vector3(-25f + Random.Range(-1f, 1f), 0f, z), Random.Range(0.85f, 1.3f));
+        for (float z = -10f; z <= 36f; z += 5f) Arbusto(v, new Vector3(-23f, 0f, z));
+
+        // Fondo: fila de árboles detrás del edificio.
+        for (float x = -16f; x <= 30f; x += 6.5f)
+            Arbol(v, new Vector3(x, 0f, -20f + Random.Range(-1f, 1f)), Random.Range(0.8f, 1.2f));
+
+        // Plaza: jardineras con arbustos entre las bancas.
+        foreach (float z in new[] { 0f, 30f })
+        {
+            Caja("Jardinera", v, new Vector3(19f, 0f, z - 0.6f), new Vector3(23f, 0.45f, z + 0.6f), "Concreto");
+            for (int i = 0; i < 3; i++) Arbusto(v, new Vector3(19.7f + i * 1.3f, 0.45f, z));
+        }
+    }
+
+    static void Arbusto(Transform padre, Vector3 pos)
+    {
+        GameObject a = Primitiva(PrimitiveType.Sphere, "Arbusto", padre, Random.value > 0.5f ? "Copa" : "Copa2");
+        Object.DestroyImmediate(a.GetComponent<Collider>());
+        a.transform.position = pos + Vector3.up * 0.45f;
+        a.transform.localScale = new Vector3(1.2f, 0.9f, 1.2f);
+    }
+
+    static void Palmera(Transform padre, Vector3 pos)
+    {
+        Transform p = Grupo("Palmera", padre);
+        GameObject tronco = Primitiva(PrimitiveType.Cylinder, "Tronco", p, "Tronco");
+        tronco.transform.position = pos + Vector3.up * 3f;
+        tronco.transform.localScale = new Vector3(0.3f, 3f, 0.3f);
+        for (int i = 0; i < 7; i++)
+        {
+            GameObject hoja = Primitiva(PrimitiveType.Cube, "Hoja", p, "Copa2");
+            Object.DestroyImmediate(hoja.GetComponent<Collider>());
+            hoja.transform.position = pos + Vector3.up * 6f;
+            hoja.transform.rotation = Quaternion.Euler(25f, i * 360f / 7f, 0f);
+            hoja.transform.position += hoja.transform.forward * 1.3f;
+            hoja.transform.localScale = new Vector3(0.5f, 0.05f, 2.8f);
+        }
+    }
+
+    static void Arbol(Transform padre, Vector3 pos) { Arbol(padre, pos, 1f); }
+
+    static void Arbol(Transform padre, Vector3 pos, float escala)
     {
         Transform a = Grupo("Arbol", padre);
         GameObject tronco = Primitiva(PrimitiveType.Cylinder, "Tronco", a, "Tronco");
-        tronco.transform.position = pos + new Vector3(0f, 1.5f, 0f);
-        tronco.transform.localScale = new Vector3(0.35f, 1.5f, 0.35f);
-        GameObject copa = Primitiva(PrimitiveType.Sphere, "Copa", a, "Copa");
-        Object.DestroyImmediate(copa.GetComponent<Collider>());
-        copa.transform.position = pos + new Vector3(0f, 4.2f, 0f);
-        copa.transform.localScale = new Vector3(4.5f, 3f, 4.5f);
+        tronco.transform.position = pos + new Vector3(0f, 1.5f * escala, 0f);
+        tronco.transform.localScale = new Vector3(0.35f, 1.5f * escala, 0.35f);
+        // Copa hecha de varias esferas para que no se vea como una sola bola.
+        Vector3[] partes = { new Vector3(0f, 4.2f, 0f), new Vector3(1.1f, 3.8f, 0.4f), new Vector3(-1f, 3.9f, -0.5f), new Vector3(0.2f, 4.9f, -0.3f) };
+        for (int i = 0; i < partes.Length; i++)
+        {
+            GameObject copa = Primitiva(PrimitiveType.Sphere, "Copa", a, i % 2 == 0 ? "Copa" : "Copa2");
+            Object.DestroyImmediate(copa.GetComponent<Collider>());
+            copa.transform.position = pos + partes[i] * escala;
+            copa.transform.localScale = new Vector3(3.2f, 2.4f, 3.2f) * escala;
+        }
     }
 
     // Auto estacionado (de frente al edificio): carrocería, cabina con vidrios, 4 ruedas y faros.
@@ -563,19 +645,44 @@ public static class GeneradorFICCT
         Caja("Basurero", padre, pos + new Vector3(-0.22f, 0f, -0.22f), pos + new Vector3(0.22f, 0.85f, 0.22f), mat);
     }
 
-    // Cartel de texto sobre una pared (rotY = 90: se lee mirando hacia +X).
-    static void Cartel(Transform padre, string texto, Vector3 pos, float rotY, bool crear = true)
+    // Letrero: placa azul con letras blancas (rotY = 0: se lee mirando hacia +Z; 90: mirando hacia +X).
+    static void Cartel(Transform padre, string texto, Vector3 pos, float rotY, bool crear = true, float letra = 1.5f)
     {
         if (!crear) return;
         GameObject g = new GameObject("Cartel_" + texto);
         g.transform.SetParent(padre, false);
         g.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, rotY, 0f));
+        AplicarCapa(g);
+        float ancho = 0.25f + texto.Length * letra * 0.075f;
+        GameObject placa = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        placa.name = "Placa";
+        Object.DestroyImmediate(placa.GetComponent<Collider>());
+        placa.transform.SetParent(g.transform, false);
+        placa.transform.localPosition = new Vector3(0f, 0f, 0.03f);
+        placa.transform.localScale = new Vector3(ancho, letra * 0.22f, 0.03f);
+        placa.GetComponent<MeshRenderer>().sharedMaterial = materiales["Letrero"];
         var t = g.AddComponent<TMPro.TextMeshPro>();
         t.text = texto;
-        t.fontSize = 1.6f;
-        t.color = new Color(0.15f, 0.35f, 0.7f);
+        t.fontSize = letra;
+        t.fontStyle = TMPro.FontStyles.Bold;
+        t.color = Color.white;
         t.alignment = TMPro.TextAlignmentOptions.Center;
-        t.rectTransform.sizeDelta = new Vector2(3f, 0.6f);
+        t.rectTransform.sizeDelta = new Vector2(ancho, letra * 0.22f);
+    }
+
+    // Placa con el número del aula junto a la puerta.
+    static void PlacaAula(Transform padre, int lado, float zPuerta, float y, string numero)
+    {
+        Cartel(padre, numero, new Vector3(lado * 1.37f, y + 2.25f, zPuerta - 0.4f), lado < 0 ? -90f : 90f, true, 1.1f);
+    }
+
+    // Diario mural en el pasillo (como los de las fotos).
+    static void DiarioMural(Transform padre, int lado, float z, float y)
+    {
+        float x = lado * 1.39f;
+        Caja("DiarioMural", padre, new Vector3(x - 0.02f, y + 1.1f, z - 0.45f), new Vector3(x + 0.02f, y + 2.1f, z + 0.45f), "Letrero", false);
+        Caja("Hoja", padre, new Vector3(x - 0.03f * lado - 0.01f, y + 1.2f, z - 0.35f), new Vector3(x - 0.03f * lado + 0.01f, y + 1.65f, z - 0.02f), "Blanco", false);
+        Caja("Hoja", padre, new Vector3(x - 0.03f * lado - 0.01f, y + 1.5f, z + 0.05f), new Vector3(x - 0.03f * lado + 0.01f, y + 1.95f, z + 0.35f), "Blanco", false);
     }
 
     // ================================================================ Ayudas de construcción
@@ -595,7 +702,7 @@ public static class GeneradorFICCT
         foreach (Hueco hu in huecos)
         {
             if (hu.hasta <= zA || hu.desde >= zB) continue;
-            if (hu.desde > cursor) Caja("Tramo", muro, new Vector3(x - h, y, cursor), new Vector3(x + h, y + alto, hu.desde), mat);
+            if (hu.desde > cursor) ParedZ(muro, x, h, y, alto, cursor, hu.desde, mat);
             if (hu.antepecho > 0f)
             {
                 Caja("Antepecho", muro, new Vector3(x - h, y, hu.desde), new Vector3(x + h, y + hu.antepecho, hu.hasta), mat);
@@ -604,7 +711,21 @@ public static class GeneradorFICCT
             if (hu.alto < alto) Caja("Dintel", muro, new Vector3(x - h, y + hu.alto, hu.desde), new Vector3(x + h, y + alto, hu.hasta), mat);
             cursor = hu.hasta;
         }
-        if (zB > cursor) Caja("Tramo", muro, new Vector3(x - h, y, cursor), new Vector3(x + h, y + alto, zB), mat);
+        if (zB > cursor) ParedZ(muro, x, h, y, alto, cursor, zB, mat);
+    }
+
+    static void ParedZ(Transform muro, float x, float h, float y, float alto, float z0, float z1, string mat)
+    {
+        Caja("Tramo", muro, new Vector3(x - h, y, z0), new Vector3(x + h, y + alto, z1), mat);
+        if (mat == "Pared" && y < Niveles * AltoPiso - 1f)
+            Caja("Zocalo", muro, new Vector3(x - h - 0.015f, y, z0), new Vector3(x + h + 0.015f, y + 0.1f, z1), "Zocalo", false);
+    }
+
+    static void ParedX(Transform muro, float z, float h, float y, float alto, float x0, float x1, string mat)
+    {
+        Caja("Tramo", muro, new Vector3(x0, y, z - h), new Vector3(x1, y + alto, z + h), mat);
+        if (mat == "Pared")
+            Caja("Zocalo", muro, new Vector3(x0, y, z - h - 0.015f), new Vector3(x1, y + 0.1f, z + h + 0.015f), "Zocalo", false);
     }
 
     static void MuroX(string nombre, Transform padre, float z, float xA, float xB, float y, float alto, string mat, params Hueco[] huecos)
@@ -614,11 +735,11 @@ public static class GeneradorFICCT
         float cursor = xA;
         foreach (Hueco hu in huecos)
         {
-            if (hu.desde > cursor) Caja("Tramo", muro, new Vector3(cursor, y, z - h), new Vector3(hu.desde, y + alto, z + h), mat);
+            if (hu.desde > cursor) ParedX(muro, z, h, y, alto, cursor, hu.desde, mat);
             if (hu.alto < alto) Caja("Dintel", muro, new Vector3(hu.desde, y + hu.alto, z - h), new Vector3(hu.hasta, y + alto, z + h), mat);
             cursor = hu.hasta;
         }
-        if (xB > cursor) Caja("Tramo", muro, new Vector3(cursor, y, z - h), new Vector3(xB, y + alto, z + h), mat);
+        if (xB > cursor) ParedX(muro, z, h, y, alto, cursor, xB, mat);
     }
 
     static GameObject Caja(string nombre, Transform padre, Vector3 min, Vector3 max, string mat, bool colision = true)
@@ -628,7 +749,11 @@ public static class GeneradorFICCT
         caja.transform.SetParent(padre, false);
         caja.transform.position = (min + max) / 2f;
         caja.transform.localScale = max - min;
-        caja.GetComponent<MeshRenderer>().sharedMaterial = materiales[mat];
+        Vector3 tam = max - min;
+        caja.GetComponent<MeshRenderer>().sharedMaterial =
+            mat == "Ceramica" && texAzulejo != null ? Repetido("Azulejo", texAzulejo, "Ceramica", tam.x, tam.z, 0.6f) :
+            mat == "Ladrillo" && texLadrillo != null ? Repetido("Ladrillo", texLadrillo, "Ladrillo", tam.x, tam.z, 1.2f) :
+            materiales[mat];
         if (!colision)
         {
             Object.DestroyImmediate(caja.GetComponent<BoxCollider>());
@@ -715,6 +840,12 @@ public static class GeneradorFICCT
         Material(carpeta, "PanelRojo", "#D9534F", 0.2f);
         Material(carpeta, "PanelCeleste", "#3AB0C9", 0.2f);
         Material(carpeta, "Cancha", "#4E9A3A", 0.05f);
+        Material(carpeta, "Zocalo", "#6E7378", 0.3f);
+        Material(carpeta, "Pulsador", "#D41C1C", 0.4f);
+        Material(carpeta, "Copa2", "#52923A", 0.05f);
+        Material letrero = Material(carpeta, "Letrero", "#1F5FAF", 0.5f);
+        letrero.EnableKeyword("_EMISSION");
+        letrero.SetColor("_EmissionColor", new Color(0.05f, 0.18f, 0.45f));
         Transparente(Material(carpeta, "Vidrio", "#BFD9E6", 0.9f), 0.25f);
         Transparente(Material(carpeta, "Malla", "#5E6670", 0.2f), 0.35f);
 
@@ -740,6 +871,65 @@ public static class GeneradorFICCT
         m.SetFloat("_Smoothness", suavidad);
         EditorUtility.SetDirty(m);
         materiales[nombre] = m;
+        return m;
+    }
+
+    // Azulejos y ladrillos: texturas generadas por código (una baldosa por textura) y guardadas como PNG.
+    static void CrearTexturas()
+    {
+        texAzulejo = Textura("Assets/Texturas/Azulejo.png", (x, y) =>
+        {
+            bool junta = x < 5 || y < 5;
+            float ruido = Mathf.PerlinNoise(x * 0.08f, y * 0.08f) * 0.05f;
+            return junta ? new Color(0.48f, 0.5f, 0.52f) : new Color(0.68f + ruido, 0.7f + ruido, 0.72f + ruido);
+        });
+        texLadrillo = Textura("Assets/Texturas/Ladrillo.png", (x, y) =>
+        {
+            int fila = y / 32;
+            int desplaz = (fila % 2) * 32;
+            bool junta = y % 32 < 3 || (x + desplaz) % 64 < 3;
+            float ruido = Mathf.PerlinNoise(x * 0.1f, y * 0.1f) * 0.1f;
+            return junta ? new Color(0.62f, 0.58f, 0.52f) : new Color(0.64f + ruido, 0.32f + ruido * 0.5f, 0.24f);
+        });
+    }
+
+    static Texture2D Textura(string ruta, System.Func<int, int, Color> pintar)
+    {
+        if (!AssetDatabase.IsValidFolder("Assets/Texturas")) AssetDatabase.CreateFolder("Assets", "Texturas");
+        if (!System.IO.File.Exists(ruta))
+        {
+            var tex = new Texture2D(256, 256, TextureFormat.RGB24, false);
+            for (int y = 0; y < 256; y++)
+                for (int x = 0; x < 256; x++)
+                    tex.SetPixel(x, y, pintar(x, y));
+            System.IO.File.WriteAllBytes(ruta, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(ruta);
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(ruta);
+    }
+
+    // Un material por tamaño de losa, para que las baldosas tengan siempre el mismo tamaño real.
+    static Material Repetido(string nombre, Texture2D tex, string baseMat, float ancho, float largo, float baldosa)
+    {
+        int rx = Mathf.Max(1, Mathf.RoundToInt(ancho / baldosa));
+        int rz = Mathf.Max(1, Mathf.RoundToInt(largo / baldosa));
+        string clave = $"{nombre}_{rx}x{rz}";
+        if (materiales.TryGetValue(clave, out Material m)) return m;
+        const string carpeta = "Assets/Materiales/FICCT/Repetidos";
+        if (!AssetDatabase.IsValidFolder(carpeta)) AssetDatabase.CreateFolder("Assets/Materiales/FICCT", "Repetidos");
+        string ruta = $"{carpeta}/Mat_{clave}.mat";
+        m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+        if (m == null)
+        {
+            m = new Material(materiales[baseMat]);
+            AssetDatabase.CreateAsset(m, ruta);
+        }
+        m.SetColor("_BaseColor", Color.white);
+        m.SetTexture("_BaseMap", tex);
+        m.SetTextureScale("_BaseMap", new Vector2(rx, rz));
+        EditorUtility.SetDirty(m);
+        materiales[clave] = m;
         return m;
     }
 

@@ -39,6 +39,13 @@ public class PersonaFICCT : Interactuable
 
     public bool EstaASalvo => estado == Estado.ASalvo;
 
+    // Para el aviso de "persona cerca": heridas siempre; desorientada cuando ya empezó la emergencia.
+    public bool NecesitaAyuda =>
+        tipo != Tipo.Normal && estado != Estado.Siguiendo && estado != Estado.ASalvo &&
+        (tipo == Tipo.Atrapada || (GestorSimulacion.Instancia != null && GestorSimulacion.Instancia.EnEmergencia));
+
+    public string Descripcion => tipo == Tipo.Atrapada ? "herida" : "desorientada";
+
     public override bool PuedeInteractuar =>
         tipo != Tipo.Normal && (estado == Estado.Quieta || estado == Estado.Rutina) &&
         GestorSimulacion.Instancia != null && GestorSimulacion.Instancia.EnEmergencia;

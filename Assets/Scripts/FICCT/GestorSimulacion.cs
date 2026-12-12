@@ -88,7 +88,7 @@ public class GestorSimulacion : MonoBehaviour
                 {
                     incendioIniciado = true;
                     alIniciarIncendio.Invoke();
-                    Avisar("¡Se detectó humo en el piso 2!\nBusca el pulsador y activa la alarma.", 6f);
+                    Avisar("¡Se detectó humo en el piso 4!\nBusca el pulsador de alarma y actívalo.", 6f);
                 }
                 if (incendioIniciado && tiempoEstado >= segundosHastaIncendio + segundosAlarmaAutomatica)
                 {
@@ -142,7 +142,7 @@ public class GestorSimulacion : MonoBehaviour
                 "Estás en clases en el edificio de la FICCT.\n" +
                 "Si hay fuego: activa la alarma, rescata a las personas atrapadas\n" +
                 "y llega al punto de encuentro en el patio.\n\n" +
-                "WASD mover  ·  Shift correr  ·  C/Ctrl agacharse  ·  E usar\n" +
+                "WASD mover  ·  Shift correr  ·  C/Ctrl agacharse  ·  E usar  ·  M mapa\n" +
                 "Clic izquierdo: extintor  ·  Esc salir\n\n" +
                 "Pulsa ENTER para empezar";
         }

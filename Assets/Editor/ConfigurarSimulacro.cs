@@ -55,6 +55,9 @@ public static class ConfigurarSimulacro
         jugador.transform.position = new Vector3(0f, 2 * AltoPiso, 2f);
         jugador.transform.rotation = Quaternion.identity;
 
+        // ---------- Navegación: piso actual, aviso de personas cercanas y mapa
+        CrearNavegacion(jugador, camara, hud);
+
         // ---------- Gestor
         GameObject goGestor = new GameObject("Gestor");
         goGestor.transform.SetParent(raiz);
@@ -144,7 +147,7 @@ public static class ConfigurarSimulacro
         Estirar(raiz);
         Hud hud = new Hud();
 
-        hud.misiones = Texto("Misiones", raiz, new Vector2(0, 1), new Vector2(30, -30), new Vector2(700, 260), 26, TextAlignmentOptions.TopLeft);
+        hud.misiones = Texto("Misiones", raiz, new Vector2(0, 1), new Vector2(30, -75), new Vector2(700, 260), 26, TextAlignmentOptions.TopLeft);
         hud.reloj = Texto("Reloj", raiz, new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(400, 60), 40, TextAlignmentOptions.Top);
         hud.aviso = Texto("Aviso", raiz, new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(1300, 140), 34, TextAlignmentOptions.Top);
         hud.aviso.color = new Color(1f, 0.85f, 0.3f);
@@ -170,6 +173,139 @@ public static class ConfigurarSimulacro
         hud.detalle = Texto("Detalle", panel, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(1500, 620), 30, TextAlignmentOptions.Top);
         hud.panel = panel.gameObject;
         return hud;
+    }
+
+    static void CrearNavegacion(GameObject jugador, Camera camara, Hud hud)
+    {
+        int capaMapa = CapaMapa();
+        Transform raizHud = hud.indicacion.transform;
+
+        TMP_Text piso = Texto("Piso", raizHud, new Vector2(1, 1), new Vector2(-30, -20), new Vector2(330, 50), 34, TextAlignmentOptions.TopRight);
+        piso.fontStyle = FontStyles.Bold;
+        piso.color = new Color(1f, 0.9f, 0.4f);
+        TMP_Text cercania = Texto("Cercania", raizHud, new Vector2(0.5f, 0), new Vector2(0, 190), new Vector2(1200, 60), 32, TextAlignmentOptions.Bottom);
+        cercania.color = new Color(1f, 0.6f, 0.2f);
+
+        // Cámara cenital para el mapa: ortográfica, sobre el edificio, ve solo el piso del jugador.
+        GameObject goCam = GameObject.Find("CamaraMapa");
+        if (goCam != null) Object.DestroyImmediate(goCam);
+        goCam = new GameObject("CamaraMapa");
+        goCam.transform.SetPositionAndRotation(new Vector3(4f, 10.1f, 14f), Quaternion.Euler(90f, 0f, 0f));
+        Camera camMapa = goCam.AddComponent<Camera>();
+        camMapa.orthographic = true;
+        camMapa.orthographicSize = 28f;
+        camMapa.nearClipPlane = 0.05f;
+        camMapa.farClipPlane = 3.4f;
+        camMapa.clearFlags = CameraClearFlags.SolidColor;
+        camMapa.backgroundColor = new Color(0.08f, 0.1f, 0.14f);
+        camMapa.cullingMask = ~((1 << 2) | (1 << 5));   // sin humo ni UI
+        const string rutaRT = "Assets/Materiales/RT_Mapa.renderTexture";
+        RenderTexture rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(rutaRT);
+        if (rt == null)
+        {
+            rt = new RenderTexture(512, 512, 16);
+            AssetDatabase.CreateAsset(rt, rutaRT);
+        }
+        camMapa.targetTexture = rt;
+        camara.cullingMask &= ~(1 << capaMapa);         // la cámara del jugador no ve las marcas del mapa
+
+        // Marco del mapa (arriba a la derecha, debajo del piso).
+        RectTransform marco = NuevoRect("Mapa", raizHud);
+        marco.anchorMin = marco.anchorMax = marco.pivot = new Vector2(1, 1);
+        marco.anchoredPosition = new Vector2(-30, -80);
+        marco.sizeDelta = new Vector2(330, 330);
+        marco.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.9f);
+        RectTransform imagen = NuevoRect("Imagen", marco);
+        Estirar(imagen);
+        imagen.offsetMin = new Vector2(4, 4);
+        imagen.offsetMax = new Vector2(-4, -4);
+        imagen.gameObject.AddComponent<RawImage>().texture = rt;
+        TMP_Text titulo = Texto("Titulo", marco, new Vector2(0.5f, 0), new Vector2(0, -34), new Vector2(330, 30), 22, TextAlignmentOptions.Top);
+        titulo.text = "MAPA (M para agrandar)";
+        // Mantener el panel de inicio/resultados por encima de todo.
+        hud.panel.transform.SetAsLastSibling();
+
+        // Marca del jugador (flecha roja) y etiquetas del mapa: solo las ve la cámara del mapa.
+        Transform marcaVieja = jugador.transform.Find("MarcaMapa");
+        if (marcaVieja != null) Object.DestroyImmediate(marcaVieja.gameObject);
+        GameObject marca = new GameObject("MarcaMapa");
+        marca.transform.SetParent(jugador.transform, false);
+        marca.transform.localPosition = new Vector3(0f, 2.3f, 0f);
+        GameObject circulo = Primitiva(PrimitiveType.Cylinder, "Circulo", marca.transform, Mat("MapaJugador", "#FF2A2A"), false);
+        circulo.transform.localScale = new Vector3(1.4f, 0.02f, 1.4f);
+        GameObject punta = Primitiva(PrimitiveType.Cube, "Punta", marca.transform, Mat("MapaJugador", "#FF2A2A"), false);
+        punta.transform.localPosition = new Vector3(0f, 0f, 1.0f);
+        punta.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+        punta.transform.localScale = new Vector3(0.8f, 0.02f, 0.8f);
+        foreach (Transform t in marca.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = capaMapa;
+
+        CrearEtiquetasMapa(capaMapa);
+
+        NavegacionHUD nav = raizHud.gameObject.AddComponent<NavegacionHUD>();
+        Asignar(nav, "jugador", jugador.transform);
+        Asignar(nav, "textoPiso", piso);
+        Asignar(nav, "textoCercania", cercania);
+        Asignar(nav, "camaraMapa", camMapa);
+        Asignar(nav, "marcoMapa", marco);
+    }
+
+    static void CrearEtiquetasMapa(int capa)
+    {
+        GameObject viejo = GameObject.Find("EtiquetasMapa");
+        if (viejo != null) Object.DestroyImmediate(viejo);
+        Transform raiz = new GameObject("EtiquetasMapa").transform;
+        Quaternion haciaArriba = Quaternion.Euler(90f, 0f, 0f);
+        for (int k = 0; k <= 4; k++)
+        {
+            float y = k * AltoPiso + 2.6f;
+            Etiqueta(raiz, "ASCENSORES", new Vector3(k == 0 ? -3.5f : -5.5f, y, 31f), 10.4f, new Color(1f, 0.85f, 0.2f), capa);
+            Etiqueta(raiz, "ESCALERA", new Vector3(6.2f, y, 31f), 10.4f, new Color(0.3f, 1f, 0.4f), capa);
+            Etiqueta(raiz, "SALIDA DE\nEMERGENCIA", new Vector3(0f, y, -10f), 8.8f, new Color(0.3f, 1f, 0.4f), capa);
+            if (k == 0)
+            {
+                Etiqueta(raiz, "ENTRADA", new Vector3(0f, y, 42.5f), 10.4f, Color.white, capa);
+                Etiqueta(raiz, "BIBLIOTECA", new Vector3(3.5f, y, 8f), 10.4f, Color.white, capa);
+                Etiqueta(raiz, "PUNTO DE\nENCUENTRO", new Vector3(21f, y - 2.2f, 15f), 13.0f, new Color(0.3f, 1f, 0.4f), capa);
+                Etiqueta(raiz, "PLAZA >", new Vector3(13f, y - 2.2f, -4.5f), 10.4f, Color.white, capa);
+            }
+            else
+            {
+                Etiqueta(raiz, "BAÑOS", new Vector3(-5.5f, y, -3f), 8.8f, Color.white, capa);
+                Etiqueta(raiz, "BAÑOS", new Vector3(5.5f, y, -3f), 8.8f, Color.white, capa);
+                Etiqueta(raiz, "AULAS", new Vector3(-5.5f, y, 14f), 10.4f, new Color(0.7f, 0.85f, 1f), capa);
+                Etiqueta(raiz, "AULAS", new Vector3(5.5f, y, 14f), 10.4f, new Color(0.7f, 0.85f, 1f), capa);
+                string frente = k == 1 ? "BALCÓN" : k == 4 ? "AUDITORIO" : "OFICINAS";
+                Etiqueta(raiz, frente, new Vector3(0f, y, 37f), 10.4f, Color.white, capa);
+            }
+        }
+    }
+
+    static void Etiqueta(Transform padre, string texto, Vector3 pos, float letra, Color color, int capa)
+    {
+        TMP_Text t = Texto3D("Etiqueta_" + texto, padre, pos, Quaternion.Euler(90f, 0f, 0f), texto, letra, color);
+        t.fontStyle = FontStyles.Bold;
+        t.rectTransform.sizeDelta = new Vector2(24f, 8f);
+        t.gameObject.layer = capa;
+    }
+
+    // Crea (si no existe) la capa "Mapa" para las marcas que solo ve la cámara del mapa.
+    static int CapaMapa()
+    {
+        int capa = LayerMask.NameToLayer("Mapa");
+        if (capa >= 0) return capa;
+        SerializedObject tm = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        SerializedProperty capas = tm.FindProperty("layers");
+        for (int i = 9; i < 32; i++)
+        {
+            SerializedProperty l = capas.GetArrayElementAtIndex(i);
+            if (string.IsNullOrEmpty(l.stringValue))
+            {
+                l.stringValue = "Mapa";
+                tm.ApplyModifiedProperties();
+                return i;
+            }
+        }
+        return 0;
     }
 
     static ParticleSystem CrearChorro(Transform camara)
@@ -262,16 +398,18 @@ public static class ConfigurarSimulacro
 
         ZonaHumo h1 = CrearHumo(grupo, 1), h2 = CrearHumo(grupo, 2), h3 = CrearHumo(grupo, 3), h4 = CrearHumo(grupo, 4);
 
+        float p4 = 4 * AltoPiso;
+        // El incendio empieza en un aula del piso 4 y va bajando piso por piso.
         var etapas = new[]
         {
-            Etapa(0f, new[] { Fuego(grupo, "Fuego_Origen_P2_Aula", new Vector3(5.5f, p2, 24.5f), true) }, h2),
-            Etapa(12f, new[] { Fuego(grupo, "Fuego_P2_Pasillo", new Vector3(0.6f, p2, 19f), false),
-                               Fuego(grupo, "Fuego_P2_Hall", new Vector3(-0.6f, p2, 32.5f), false) }),
-            Etapa(18f, new[] { Fuego(grupo, "Fuego_P2_Oficinas", new Vector3(-6f, p2, 37f), true) }, h3),
+            Etapa(0f, new[] { Fuego(grupo, "Fuego_Origen_P4_Aula", new Vector3(5.5f, p4, 24.5f), true) }, h4),
+            Etapa(12f, new[] { Fuego(grupo, "Fuego_P4_Pasillo", new Vector3(0.6f, p4, 19f), false),
+                               Fuego(grupo, "Fuego_P4_Hall", new Vector3(-0.6f, p4, 32.5f), false) }),
+            Etapa(18f, new[] { Fuego(grupo, "Fuego_P4_Auditorio", new Vector3(-6f, p4, 37f), true) }, h3),
             Etapa(20f, new[] { Fuego(grupo, "Fuego_P3_Hall", new Vector3(-0.6f, p3, 32.5f), false),
-                               Fuego(grupo, "Fuego_P3_Pasillo", new Vector3(-0.5f, p3, 24f), false) }, h4),
+                               Fuego(grupo, "Fuego_P3_Pasillo", new Vector3(-0.5f, p3, 24f), false) }, h2),
             Etapa(25f, new[] { Fuego(grupo, "Fuego_P3_Aula", new Vector3(5.5f, p3, 24.5f), true),
-                               Fuego(grupo, "Fuego_P1_Hall", new Vector3(-0.6f, p1, 32.5f), false) }, h1),
+                               Fuego(grupo, "Fuego_P2_Hall", new Vector3(-0.6f, p2, 32.5f), false) }, h1),
         };
         gestor.Configurar(etapas);
     }
@@ -430,8 +568,10 @@ public static class ConfigurarSimulacro
         GameObject panelGo = Primitiva(PrimitiveType.Cube, "Panel", g.transform, mat, false);
         panelGo.transform.localPosition = Vector3.zero;
         panelGo.transform.localRotation = Quaternion.identity;
-        panelGo.transform.localScale = new Vector3(texto.Length > 10 ? 1.9f : 1.0f, 0.32f, 0.05f);
-        TMP_Text t = Texto3D("Texto", g.transform, Vector3.zero, Quaternion.identity, texto, 1.6f, Color.white);
+        panelGo.transform.localScale = new Vector3(0.4f + texto.Length * 0.14f, 0.45f, 0.06f);
+        TMP_Text t = Texto3D("Texto", g.transform, Vector3.zero, Quaternion.identity, texto, 2.3f, Color.white);
+        t.fontStyle = FontStyles.Bold;
+        t.rectTransform.sizeDelta = new Vector2(0.4f + texto.Length * 0.14f, 0.45f);
         t.transform.localPosition = new Vector3(0f, 0f, -0.03f);
         t.transform.localRotation = Quaternion.identity;
         SenalSalida s = g.AddComponent<SenalSalida>();
@@ -666,7 +806,6 @@ public static class ConfigurarSimulacro
         t.fontSize = letra;
         t.alignment = alineacion;
         t.color = Color.white;
-        t.outlineWidth = 0.15f;
         t.text = "";
         return t;
     }

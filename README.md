@@ -115,3 +115,10 @@ Assets/
 
 Base del proyecto hecha en clase y tutorial "Unity 6 desde cero: un simulador de evacuación"
 (repositorio `kenjikv/simulador-evacuacion-unity`), del que se reutilizan la interfaz de interacción y el Shader Graph de las señales.
+
+### Ayudas del extintor
+- Con el extintor en mano aparece una **línea de alcance** con un aro al final: muestra hasta dónde llega el chorro (5 m). Se pone **verde** si apuntas a un fuego que se puede apagar, **roja** si es un fuego grande y celeste si no hay fuego al alcance.
+- Los fuegos pequeños (los que sí se apagan) **parpadean** y muestran un **aro verde** en el piso mientras tienes el extintor.
+
+### Personas
+- Miden ≈1,4 m y el jugador puede **atravesarlas**, así no bloquean puertas ni pasillos cuando te siguen.

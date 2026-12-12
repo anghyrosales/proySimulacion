@@ -26,6 +26,10 @@ public class FocoFuego : MonoBehaviour
     float intensidadLuz;
     SaludJugador jugadorDentro;
 
+    // Aro verde que parpadea en el piso cuando el jugador tiene extintor (solo fuegos pequeños).
+    LineRenderer aroApagable;
+    const int puntosAro = 32;
+
     void Awake()
     {
         vidaActual = vida;
@@ -36,6 +40,48 @@ public class FocoFuego : MonoBehaviour
         if (bloqueo != null) bloqueo.SetActive(false);
         transform.localScale = Vector3.one * escalaInicial;
         foreach (Collider c in GetComponents<Collider>()) c.enabled = false;
+        if (!grande) CrearAro();
+    }
+
+    void CrearAro()
+    {
+        GameObject go = new GameObject("AroApagable");
+        go.transform.SetParent(transform, false);
+        aroApagable = go.AddComponent<LineRenderer>();
+        Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+        if (sh == null) sh = Shader.Find("Sprites/Default");
+        aroApagable.material = new Material(sh);
+        aroApagable.useWorldSpace = true;
+        aroApagable.loop = true;
+        aroApagable.positionCount = puntosAro;
+        aroApagable.widthMultiplier = 0.09f;
+        aroApagable.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        aroApagable.receiveShadows = false;
+        aroApagable.enabled = false;
+    }
+
+    void ActualizarAro()
+    {
+        if (aroApagable == null) return;
+        bool ver = Encendido && LanzadorExtintor.Equipado;
+        aroApagable.enabled = ver;
+        if (!ver) return;
+
+        float t = Time.time;
+        float brillo = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(t * 4f));
+        Color c = new Color(0.2f, 1f, 0.4f) * brillo; c.a = 1f;
+        aroApagable.startColor = aroApagable.endColor = c;
+        aroApagable.material.SetColor("_BaseColor", c);
+        aroApagable.material.color = c;
+        aroApagable.widthMultiplier = 0.06f + 0.05f * brillo;
+
+        float radio = 0.9f * transform.localScale.x + 0.35f;
+        Vector3 centro = transform.position + Vector3.up * 0.05f;
+        for (int i = 0; i < puntosAro; i++)
+        {
+            float ang = i * Mathf.PI * 2f / puntosAro;
+            aroApagable.SetPosition(i, centro + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * radio);
+        }
     }
 
     public void Encender()
@@ -52,6 +98,7 @@ public class FocoFuego : MonoBehaviour
 
     void Update()
     {
+        ActualizarAro();
         if (!Encendido) return;
 
         // Crece hasta su tamaño máximo.
@@ -63,7 +110,12 @@ public class FocoFuego : MonoBehaviour
             marcaMapa.position = new Vector3(transform.position.x, transform.position.y + 2.3f, transform.position.z);
 
         if (luz != null)
-            luz.intensity = intensidadLuz * (0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 8f, transform.position.x));
+        {
+            float parpadeo = 0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 8f, transform.position.x);
+            // Con extintor en mano, los fuegos apagables destellan más fuerte.
+            if (!grande && LanzadorExtintor.Equipado) parpadeo *= 1f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 4f));
+            luz.intensity = intensidadLuz * parpadeo;
+        }
 
         if (jugadorDentro != null)
             jugadorDentro.Quemar(danoPorSegundo);

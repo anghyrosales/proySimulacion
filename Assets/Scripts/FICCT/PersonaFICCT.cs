@@ -32,6 +32,7 @@ public class PersonaFICCT : Interactuable
     Estado estado;
     Transform jugador;
     Vector3 posCuerpo;
+    Vector3 escalaCuerpo = Vector3.one;
     Vector3 destinoFinal;
     float relojRuta;
     float relojPausa;
@@ -59,7 +60,7 @@ public class PersonaFICCT : Interactuable
     {
         agente = GetComponent<NavMeshAgent>();
         velocidadBase = agente.speed;
-        if (cuerpo != null) posCuerpo = cuerpo.localPosition;
+        if (cuerpo != null) { posCuerpo = cuerpo.localPosition; escalaCuerpo = cuerpo.localScale; }
     }
 
     void OnEnable() { Todas.Add(this); }
@@ -71,6 +72,12 @@ public class PersonaFICCT : Interactuable
         if (j == null) j = GameObject.Find("Jugador");
         if (j != null) jugador = j.transform;
 
+        // El jugador puede atravesar a las personas (para que no le tapen puertas ni pasillos).
+        if (j != null)
+            foreach (Collider cj in j.GetComponentsInChildren<Collider>())
+                foreach (Collider cp in GetComponentsInChildren<Collider>())
+                    Physics.IgnoreCollision(cj, cp, true);
+
         // Cada persona llega a un lugar distinto del punto de encuentro.
         Vector2 azar = Random.insideUnitCircle * (radioPuntoEncuentro * 0.7f);
         destinoFinal = puntoEncuentro.position + new Vector3(azar.x, 0f, azar.y);
@@ -79,7 +86,7 @@ public class PersonaFICCT : Interactuable
         {
             estado = Estado.Quieta;
             agente.isStopped = true;
-            if (cuerpo != null) cuerpo.localScale = new Vector3(1f, 0.55f, 1f);  // agachada / herida
+            if (cuerpo != null) cuerpo.localScale = Vector3.Scale(escalaCuerpo, new Vector3(1f, 0.55f, 1f));  // agachada / herida
         }
         else
         {
@@ -113,7 +120,7 @@ public class PersonaFICCT : Interactuable
         agente.isStopped = false;
         agente.speed = tipo == Tipo.Atrapada ? 2.6f : 3.2f;   // los heridos van algo más lento
         agente.stoppingDistance = 1.6f;
-        if (cuerpo != null) cuerpo.localScale = Vector3.one;
+        if (cuerpo != null) cuerpo.localScale = escalaCuerpo;
         GestorSimulacion.Instancia.Avisar(tipo == Tipo.Atrapada ? "La persona herida te sigue." : "La persona te sigue.", 2.5f);
     }
 

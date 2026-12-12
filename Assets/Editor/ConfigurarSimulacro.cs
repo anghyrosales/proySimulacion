@@ -106,7 +106,7 @@ public static class ConfigurarSimulacro
         List<PersonaFICCT> personas = CrearPersonas(raiz);
         foreach (PersonaFICCT p in personas)
             if (p.gameObject.layer == capaInteractuable)   // heridas y desorientada
-                Flecha(indicadores, p.transform, IndicadorFlotante.Condicion.PersonaNecesitaAyuda, 2.5f, naranja);
+                Flecha(indicadores, p.transform, IndicadorFlotante.Condicion.PersonaNecesitaAyuda, 2.1f, naranja);
 
         // ---------- Eventos
         UnityEventTools.AddPersistentListener(gestor.alIniciarIncendio, incendio.Iniciar);
@@ -868,12 +868,18 @@ public static class ConfigurarSimulacro
         p.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
         p.layer = tipo == PersonaFICCT.Tipo.Normal ? 0 : capaInteractuable;
 
+        // Personas más pequeñas (≈1,4 m) para que no tapen el paso.
+        const float escala = 0.78f;
         CapsuleCollider col = p.AddComponent<CapsuleCollider>();
-        col.radius = 0.3f;
-        col.height = 1.8f;
-        col.center = new Vector3(0f, 0.9f, 0f);
+        col.radius = 0.22f;
+        col.height = 1.8f * escala;
+        col.center = new Vector3(0f, 0.9f * escala, 0f);
 
-        GameObject cuerpo = Primitiva(PrimitiveType.Capsule, "Cuerpo", p.transform, color, false);
+        GameObject modelo = new GameObject("Modelo");
+        modelo.transform.SetParent(p.transform, false);
+        modelo.transform.localScale = Vector3.one * escala;
+        modelo.layer = p.layer;
+        GameObject cuerpo = Primitiva(PrimitiveType.Capsule, "Cuerpo", modelo.transform, color, false);
         cuerpo.transform.localPosition = new Vector3(0f, 0.85f, 0f);
         cuerpo.transform.localScale = new Vector3(0.55f, 0.85f, 0.55f);
         cuerpo.layer = p.layer;
@@ -882,8 +888,8 @@ public static class ConfigurarSimulacro
         cabeza.transform.localScale = new Vector3(0.6f, 0.35f, 0.6f);
 
         NavMeshAgent a = p.AddComponent<NavMeshAgent>();
-        a.radius = 0.3f;
-        a.height = 1.8f;
+        a.radius = 0.22f;
+        a.height = 1.8f * escala;
         a.speed = velocidad;
         a.acceleration = 8f;
         a.angularSpeed = 400f;
@@ -901,7 +907,7 @@ public static class ConfigurarSimulacro
             punto.layer = capaMapa;
         }
         PersonaFICCT persona = p.AddComponent<PersonaFICCT>();
-        persona.Configurar(tipo, rutina, salida, encuentro, cuerpo.transform);
+        persona.Configurar(tipo, rutina, salida, encuentro, modelo.transform);
         return persona;
     }
 

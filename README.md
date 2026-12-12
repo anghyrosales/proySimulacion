@@ -25,12 +25,12 @@ punto de encuentro en el patio antes de que el fuego y el humo lo impidan.
 
 ## Cómo se juega
 
-1. Empiezas en el **piso 2**, en horario de clases. Las personas caminan por los pasillos y entran y salen de las aulas.
+1. Empiezas en el **piso 4**, en horario de clases. Las personas caminan por los pasillos y entran y salen de las aulas.
 2. A los pocos segundos empieza un **incendio en un aula del piso 4**, que va bajando piso por piso.
-3. Busca el **pulsador de alarma** (pared izquierda del pasillo del piso 2). Si no lo activas, la alarma suena sola más tarde y la misión no cuenta.
+3. Busca el **pulsador de alarma** (pared del pasillo del piso 4, marcado con una **flecha roja flotante**). Los extintores tienen una **flecha amarilla** y las personas que hay que rescatar una **flecha naranja**. Si no lo activas, la alarma suena sola más tarde y la misión no cuenta.
 4. Con la alarma, las personas evacúan, se cortan las luces normales y quedan las de emergencia, y se abren las puertas de la escalera de emergencia.
 5. El fuego se propaga y el humo baja del techo. **Agáchate** para respirar mejor.
-6. A los 45 s de emergencia **se derrumba la escalera principal**: hay que usar la **escalera de emergencia** (al fondo del pasillo, entre los baños).
+6. A los 45 s de emergencia **se derrumba la escalera principal** (8 segundos antes aparece un aviso): hay que usar la **escalera de emergencia** (al fondo del pasillo, entre los baños).
 7. En pantalla siempre ves **en qué piso estás** y un **mapa** del piso con los ascensores, la escalera y la salida de emergencia. Cuando hay una persona que necesita ayuda cerca, aparece un **aviso con la distancia**.
    Rescata a las **3 personas heridas** (naranja) y guía a la **persona desorientada** (amarilla) con **E**: te siguen hasta el patio.
 8. Llega al **punto de encuentro** (zona verde en la plaza, al costado del edificio del lado de la escalera). La pantalla final muestra el resultado.

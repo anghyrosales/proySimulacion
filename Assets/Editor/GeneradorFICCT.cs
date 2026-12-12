@@ -224,9 +224,9 @@ public static class GeneradorFICCT
                 Marcador(zonas, nombre + "_Puerta", new Vector3(lado * 0.8f, y, b - 1.1f));
                 if (k == 4) Laboratorio(mob, lado, a, y);
                 else Pupitres(mob, lado, a, y);
-                // Numeración desde la escalera: derecha 11, 13, 15...; izquierda 12, 14, 16...
+                // Numeración desde la escalera, mirando el edificio desde el frente: impares a la derecha (lado -X), pares a la izquierda.
                 int orden = 3 - i;
-                int numero = k * 10 + (lado > 0 ? 1 : 2) + 2 * orden;
+                int numero = k * 10 + (lado < 0 ? 1 : 2) + 2 * orden;
                 PlacaAula(mob, lado, b - 1.6f, y, k == 4 ? $"LAB {numero}" : $"AULA {numero}");
                 DiarioMural(mob, lado, a + 3f, y);
             }

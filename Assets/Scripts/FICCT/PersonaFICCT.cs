@@ -181,10 +181,20 @@ public class PersonaFICCT : Interactuable
 
         if (Vector3.Distance(transform.position, puntoEncuentro.position) < radioPuntoEncuentro + 2f)
         {
-            GestorSimulacion.Instancia.RegistrarRescate(tipo == Tipo.Desorientada);
-            agente.stoppingDistance = 0.3f;
-            LlegarASalvo();
+            ConfirmarRescate();
         }
+    }
+
+    // True mientras sigue al jugador.
+    public bool LoSigue => estado == Estado.Siguiendo;
+
+    // Cuenta el rescate (lo llama ella misma al llegar, o el gestor cuando el jugador entra a la zona segura).
+    public void ConfirmarRescate()
+    {
+        if (estado != Estado.Siguiendo) return;
+        GestorSimulacion.Instancia.RegistrarRescate(tipo == Tipo.Desorientada);
+        agente.stoppingDistance = 0.3f;
+        LlegarASalvo();
     }
 
     void LlegarASalvo()

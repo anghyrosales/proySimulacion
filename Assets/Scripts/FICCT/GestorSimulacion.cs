@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -53,6 +54,8 @@ public class GestorSimulacion : MonoBehaviour
     float tiempoEmergencia;
     bool incendioIniciado;
     bool rutaBloqueada;
+    bool avisoDerrumbe;
+    [SerializeField] float segundosAvisoDerrumbe = 8f;   // aviso antes de que caiga la escalera
     float tiempoAviso;
     int ultimoSegundo = -1;
 
@@ -99,6 +102,11 @@ public class GestorSimulacion : MonoBehaviour
             case EstadoSimulacion.Emergencia:
                 tiempoEmergencia += Time.deltaTime;
                 MostrarReloj(tiempoLimite - tiempoEmergencia);
+                if (!avisoDerrumbe && tiempoEmergencia >= segundosHastaBloqueo - segundosAvisoDerrumbe)
+                {
+                    avisoDerrumbe = true;
+                    Avisar($"¡ATENCIÓN! La escalera principal se está agrietando.\nSe derrumbará en {segundosAvisoDerrumbe:F0} segundos: usa la escalera de emergencia.", segundosAvisoDerrumbe - 1f);
+                }
                 if (!rutaBloqueada && tiempoEmergencia >= segundosHastaBloqueo)
                 {
                     rutaBloqueada = true;
@@ -185,6 +193,9 @@ public class GestorSimulacion : MonoBehaviour
     public void LlegarPuntoEncuentro()
     {
         if (Estado != EstadoSimulacion.Emergencia) return;
+        // Las personas que venían siguiendo al jugador llegan con él: se cuentan como rescatadas.
+        foreach (PersonaFICCT p in PersonaFICCT.Todas.ToArray())
+            if (p.LoSigue) p.ConfirmarRescate();
         llegoPuntoEncuentro = true;
         Terminar(true, "Llegaste al punto de encuentro.");
     }

@@ -52,7 +52,7 @@ public static class ConfigurarSimulacro
         Asignar(lanzador, "modeloEnMano", CrearExtintorEnMano(camara.transform));
         Asignar(lanzador, "textoCarga", hud.carga);
 
-        jugador.transform.position = new Vector3(0f, 2 * AltoPiso, 2f);
+        jugador.transform.position = new Vector3(0f, 4 * AltoPiso, 2f);
         jugador.transform.rotation = Quaternion.identity;
 
         // ---------- Navegación: piso actual, aviso de personas cercanas y mapa
@@ -83,10 +83,18 @@ public static class ConfigurarSimulacro
         ControlIluminacion iluminacion = goGestor.AddComponent<ControlIluminacion>();
 
         // ---------- Escenario del simulacro
-        CrearPulsador(raiz, new Vector3(-1.38f, 2 * AltoPiso + 1.35f, 9.5f));
-        CrearExtintor(raiz, new Vector3(1.3f, 2 * AltoPiso + 0.9f, 9.5f));
-        CrearExtintor(raiz, new Vector3(1.3f, 3 * AltoPiso + 0.9f, 26f));
-        CrearExtintor(raiz, new Vector3(1.3f, 1 * AltoPiso + 0.9f, 16f));
+        Transform indicadores = Grupo("Indicadores", raiz);
+        Material amarillo = MatBrillo("FlechaExtintor", new Color(1f, 0.85f, 0.1f));
+        Material rojo = MatBrillo("FlechaAlarma", new Color(1f, 0.15f, 0.1f));
+        Material naranja = MatBrillo("FlechaPersona", new Color(1f, 0.5f, 0.05f));
+        GameObject pulsador = CrearPulsador(raiz, new Vector3(-1.38f, 4 * AltoPiso + 1.35f, 8.6f));
+        Flecha(indicadores, pulsador.transform, IndicadorFlotante.Condicion.AntesDeLaAlarma, 0.7f, rojo);
+        foreach (Vector3 pos in new[] { new Vector3(1.3f, 4 * AltoPiso + 0.9f, 8.6f), new Vector3(1.3f, 3 * AltoPiso + 0.9f, 26f),
+                                        new Vector3(1.3f, 2 * AltoPiso + 0.9f, 8.6f), new Vector3(1.3f, 1 * AltoPiso + 0.9f, 16f) })
+        {
+            GameObject ext = CrearExtintor(raiz, pos);
+            Flecha(indicadores, ext.transform, IndicadorFlotante.Condicion.MientrasExista, 0.9f, amarillo);
+        }
         CrearZonaSegura(raiz);
         CrearIncendio(raiz, incendio);
         ruta.Configurar(CrearDerrumbe(raiz));
@@ -96,6 +104,9 @@ public static class ConfigurarSimulacro
         CrearCartelesAscensor(raiz);
         CrearIluminacion(raiz, iluminacion);
         List<PersonaFICCT> personas = CrearPersonas(raiz);
+        foreach (PersonaFICCT p in personas)
+            if (p.gameObject.layer == capaInteractuable)   // heridas y desorientada
+                Flecha(indicadores, p.transform, IndicadorFlotante.Condicion.PersonaNecesitaAyuda, 2.5f, naranja);
 
         // ---------- Eventos
         UnityEventTools.AddPersistentListener(gestor.alIniciarIncendio, incendio.Iniciar);
@@ -445,7 +456,7 @@ public static class ConfigurarSimulacro
         return go;
     }
 
-    static void CrearPulsador(Transform raiz, Vector3 pos)
+    static GameObject CrearPulsador(Transform raiz, Vector3 pos)
     {
         GameObject p = Primitiva(PrimitiveType.Cube, "PulsadorAlarma", raiz, Mat("Pulsador", "#D41C1C"), true);
         p.transform.position = pos;
@@ -453,15 +464,52 @@ public static class ConfigurarSimulacro
         p.layer = capaInteractuable;
         p.AddComponent<PulsadorAlarma>();
         Texto3D("Cartel", p.transform.parent, pos + new Vector3(0.02f, 0.25f, 0f), Quaternion.Euler(0f, -90f, 0f), "ALARMA\nINCENDIO", 0.7f, Color.red);
+        return p;
     }
 
-    static void CrearExtintor(Transform raiz, Vector3 pos)
+    static GameObject CrearExtintor(Transform raiz, Vector3 pos)
     {
         GameObject e = Primitiva(PrimitiveType.Cylinder, "Extintor", raiz, Mat("Extintor", "#C81E1E"), true);
         e.transform.position = pos;
         e.transform.localScale = new Vector3(0.18f, 0.3f, 0.18f);
         e.layer = capaInteractuable;
         e.AddComponent<Extintor>();
+        return e;
+    }
+
+    // Flecha brillante que apunta hacia abajo (asta + punta en V), flota y gira sobre el objetivo.
+    static void Flecha(Transform padre, Transform objetivo, IndicadorFlotante.Condicion condicion, float altura, Material mat)
+    {
+        GameObject raiz = new GameObject("Flecha_" + objetivo.name);
+        raiz.transform.SetParent(padre);
+        raiz.transform.position = objetivo.position + Vector3.up * altura;
+        GameObject visual = new GameObject("Visual");
+        visual.transform.SetParent(raiz.transform, false);
+        GameObject asta = Primitiva(PrimitiveType.Cube, "Asta", visual.transform, mat, false);
+        asta.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+        asta.transform.localScale = new Vector3(0.12f, 0.4f, 0.12f);
+        foreach (float lado in new[] { -1f, 1f })
+        {
+            GameObject ala = Primitiva(PrimitiveType.Cube, "Punta", visual.transform, mat, false);
+            ala.transform.localPosition = new Vector3(lado * 0.1f, 0.14f, 0f);
+            ala.transform.localRotation = Quaternion.Euler(0f, 0f, -lado * 40f);   // forma una V que apunta hacia abajo
+            ala.transform.localScale = new Vector3(0.12f, 0.38f, 0.12f);
+        }
+        foreach (Renderer r in visual.GetComponentsInChildren<Renderer>())
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        raiz.AddComponent<IndicadorFlotante>().Configurar(objetivo, condicion, altura, visual);
+    }
+
+    // Material que brilla (emisión fuerte: con el Bloom se ve con halo).
+    static Material MatBrillo(string nombre, Color color)
+    {
+        Material m = Mat(nombre, "#FFFFFF");
+        m.SetColor("_BaseColor", color);
+        m.EnableKeyword("_EMISSION");
+        m.SetColor("_EmissionColor", color * 3f);
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     static void CrearZonaSegura(Transform raiz)

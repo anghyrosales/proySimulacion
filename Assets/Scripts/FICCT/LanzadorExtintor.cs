@@ -25,7 +25,8 @@ public class LanzadorExtintor : MonoBehaviour
         GestorSimulacion.Instancia.Avisar("Tienes un extintor: mantén clic izquierdo para usarlo.\nLos fuegos grandes no se pueden apagar.", 4f);
     }
 
-    void Start()
+    // En Awake (no en Start): el gestor apaga este componente al iniciar y Start no llegaría a correr.
+    void Awake()
     {
         if (modeloEnMano != null) modeloEnMano.SetActive(false);
         if (textoCarga != null) textoCarga.enabled = false;

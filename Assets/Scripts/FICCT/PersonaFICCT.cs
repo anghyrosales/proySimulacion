@@ -33,6 +33,9 @@ public class PersonaFICCT : Interactuable
     Transform jugador;
     Vector3 posCuerpo;
     Vector3 escalaCuerpo = Vector3.one;
+    Transform piernaI, piernaD, brazoI, brazoD;   // pivotes de la figura (pueden no existir)
+    Quaternion rotBrazoI, rotBrazoD;
+    float fasePaso;
     Vector3 destinoFinal;
     float relojRuta;
     float relojPausa;
@@ -60,7 +63,15 @@ public class PersonaFICCT : Interactuable
     {
         agente = GetComponent<NavMeshAgent>();
         velocidadBase = agente.speed;
-        if (cuerpo != null) { posCuerpo = cuerpo.localPosition; escalaCuerpo = cuerpo.localScale; }
+        if (cuerpo != null)
+        {
+            posCuerpo = cuerpo.localPosition; escalaCuerpo = cuerpo.localScale;
+            piernaI = cuerpo.Find("PivotePiernaI"); piernaD = cuerpo.Find("PivotePiernaD");
+            brazoI = cuerpo.Find("PivoteBrazoI"); brazoD = cuerpo.Find("PivoteBrazoD");
+            if (brazoI != null) rotBrazoI = brazoI.localRotation;
+            if (brazoD != null) rotBrazoD = brazoD.localRotation;
+        }
+        fasePaso = Random.Range(0f, 10f);
     }
 
     void OnEnable() { Todas.Add(this); }
@@ -212,10 +223,19 @@ public class PersonaFICCT : Interactuable
 
     void Rebote()
     {
-        if (cuerpo == null || estado == Estado.Quieta) return;
-        float rapidez = agente.speed > 0f ? agente.velocity.magnitude / agente.speed : 0f;
-        float rebote = Mathf.Abs(Mathf.Sin(Time.time * pasosPorSegundo * Mathf.PI)) * alturaRebote * rapidez;
+        if (cuerpo == null) return;
+        float rapidez = estado == Estado.Quieta || agente.speed <= 0f ? 0f : Mathf.Clamp01(agente.velocity.magnitude / agente.speed);
+        float ciclo = (Time.time + fasePaso) * pasosPorSegundo * Mathf.PI;
+        float rebote = Mathf.Abs(Mathf.Sin(ciclo)) * alturaRebote * rapidez;
         cuerpo.localPosition = posCuerpo + Vector3.up * rebote;
+
+        // Piernas y brazos se balancean al caminar (opuestos entre sí).
+        float giro = Mathf.Sin(ciclo) * 32f * rapidez;
+        if (piernaI != null) piernaI.localRotation = Quaternion.Euler(giro, 0f, 0f);
+        if (piernaD != null) piernaD.localRotation = Quaternion.Euler(-giro, 0f, 0f);
+        bool siguiendoHerida = tipo == Tipo.Atrapada && estado == Estado.Quieta;
+        if (brazoI != null) brazoI.localRotation = rotBrazoI * Quaternion.Euler(siguiendoHerida ? -70f : -giro, 0f, 0f);
+        if (brazoD != null) brazoD.localRotation = rotBrazoD * Quaternion.Euler(siguiendoHerida ? -70f : giro, 0f, 0f);
     }
 
     // Para el script de armado de la escena.

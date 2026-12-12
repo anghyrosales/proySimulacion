@@ -86,7 +86,7 @@ public static class ConfigurarSimulacro
         Transform indicadores = Grupo("Indicadores", raiz);
         Material amarillo = MatBrillo("FlechaExtintor", new Color(1f, 0.85f, 0.1f));
         Material rojo = MatBrillo("FlechaAlarma", new Color(1f, 0.15f, 0.1f));
-        Material naranja = MatBrillo("FlechaPersona", new Color(1f, 0.5f, 0.05f));
+        Material naranja = MatBrillo("FlechaPersona", new Color(0.1f, 1f, 0.95f));   // celeste: contrasta con el fuego y la luz roja
         GameObject pulsador = CrearPulsador(raiz, new Vector3(-1.38f, 4 * AltoPiso + 1.35f, 8.6f));
         Flecha(indicadores, pulsador.transform, IndicadorFlotante.Condicion.AntesDeLaAlarma, 0.7f, rojo);
         foreach (Vector3 pos in new[] { new Vector3(1.3f, 4 * AltoPiso + 0.9f, 8.6f), new Vector3(1.3f, 3 * AltoPiso + 0.9f, 26f),
@@ -106,7 +106,7 @@ public static class ConfigurarSimulacro
         List<PersonaFICCT> personas = CrearPersonas(raiz);
         foreach (PersonaFICCT p in personas)
             if (p.gameObject.layer == capaInteractuable)   // heridas y desorientada
-                Flecha(indicadores, p.transform, IndicadorFlotante.Condicion.PersonaNecesitaAyuda, 2.1f, naranja);
+                Flecha(indicadores, p.transform, IndicadorFlotante.Condicion.PersonaNecesitaAyuda, 2.1f, naranja, 1.7f);
 
         // ---------- Eventos
         UnityEventTools.AddPersistentListener(gestor.alIniciarIncendio, incendio.Iniciar);
@@ -478,13 +478,14 @@ public static class ConfigurarSimulacro
     }
 
     // Flecha brillante que apunta hacia abajo (asta + punta en V), flota y gira sobre el objetivo.
-    static void Flecha(Transform padre, Transform objetivo, IndicadorFlotante.Condicion condicion, float altura, Material mat)
+    static void Flecha(Transform padre, Transform objetivo, IndicadorFlotante.Condicion condicion, float altura, Material mat, float tamano = 1f)
     {
         GameObject raiz = new GameObject("Flecha_" + objetivo.name);
         raiz.transform.SetParent(padre);
         raiz.transform.position = objetivo.position + Vector3.up * altura;
         GameObject visual = new GameObject("Visual");
         visual.transform.SetParent(raiz.transform, false);
+        visual.transform.localScale = Vector3.one * tamano;
         GameObject asta = Primitiva(PrimitiveType.Cube, "Asta", visual.transform, mat, false);
         asta.transform.localPosition = new Vector3(0f, 0.45f, 0f);
         asta.transform.localScale = new Vector3(0.12f, 0.4f, 0.12f);
@@ -501,13 +502,17 @@ public static class ConfigurarSimulacro
     }
 
     // Material que brilla (emisión fuerte: con el Bloom se ve con halo).
+    // Material sin iluminación (no lo tiñe la luz roja de emergencia) que se dibuja después del humo,
+    // así la flecha se ve aunque haya humo delante (las paredes sí la siguen tapando).
     static Material MatBrillo(string nombre, Color color)
     {
-        Material m = Mat(nombre, "#FFFFFF");
-        m.SetColor("_BaseColor", color);
-        m.EnableKeyword("_EMISSION");
-        m.SetColor("_EmissionColor", color * 3f);
-        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        string ruta = $"Assets/Materiales/FICCT/Mat_{nombre}.mat";
+        Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+        if (m == null) { m = new Material(unlit); AssetDatabase.CreateAsset(m, ruta); }
+        m.shader = unlit;
+        m.SetColor("_BaseColor", color * 2.2f);   // más de 1: el Bloom le da halo
+        m.renderQueue = 3200;                    // después de las partículas de humo (3000)
         EditorUtility.SetDirty(m);
         return m;
     }
@@ -878,14 +883,7 @@ public static class ConfigurarSimulacro
         GameObject modelo = new GameObject("Modelo");
         modelo.transform.SetParent(p.transform, false);
         modelo.transform.localScale = Vector3.one * escala;
-        modelo.layer = p.layer;
-        GameObject cuerpo = Primitiva(PrimitiveType.Capsule, "Cuerpo", modelo.transform, color, false);
-        cuerpo.transform.localPosition = new Vector3(0f, 0.85f, 0f);
-        cuerpo.transform.localScale = new Vector3(0.55f, 0.85f, 0.55f);
-        cuerpo.layer = p.layer;
-        GameObject cabeza = Primitiva(PrimitiveType.Sphere, "Cabeza", cuerpo.transform, Mat("Piel", "#C79A72"), false);
-        cabeza.transform.localPosition = new Vector3(0f, 1.05f, 0f);
-        cabeza.transform.localScale = new Vector3(0.6f, 0.35f, 0.6f);
+        CrearFigura(modelo.transform, color, p.layer, tipo == PersonaFICCT.Tipo.Normal);
 
         NavMeshAgent a = p.AddComponent<NavMeshAgent>();
         a.radius = 0.22f;
@@ -918,6 +916,58 @@ public static class ConfigurarSimulacro
         Transform t = new GameObject(nombre).transform;
         t.SetParent(padre);
         return t;
+    }
+
+    // Figura sencilla: piernas, torso, brazos, cabeza con pelo y ojos, y mochila.
+    // Piernas y brazos cuelgan de un pivote (cadera / hombro) para que PersonaFICCT los balancee al caminar.
+    static readonly string[] coloresPelo = { "#1E1410", "#3B2416", "#5A3A22", "#0F0F12" };
+    static readonly string[] coloresPantalon = { "#24324F", "#2B2B2E", "#4A3B2A", "#1F3A5A" };
+
+    static void CrearFigura(Transform modelo, Material camisa, int capa, bool mochila)
+    {
+        Material piel = Mat("Piel", "#C79A72");
+        int ip = Random.Range(0, coloresPelo.Length);
+        Material pelo = Mat("Pelo" + ip, coloresPelo[ip]);
+        int ic = Random.Range(0, coloresPantalon.Length);
+        Material pantalon = Mat("Pantalon" + ic, coloresPantalon[ic]);
+        Material zapato = Mat("Zapato", "#151515");
+        Material ojo = Mat("Ojo", "#101010");
+
+        foreach (float lado in new[] { -1f, 1f })
+        {
+            string n = lado < 0 ? "I" : "D";
+            Transform cadera = new GameObject("PivotePierna" + n).transform;
+            cadera.SetParent(modelo, false);
+            cadera.localPosition = new Vector3(lado * 0.11f, 0.9f, 0f);
+            Parte(PrimitiveType.Capsule, "Pierna", cadera, pantalon, new Vector3(0f, -0.42f, 0f), new Vector3(0.17f, 0.43f, 0.17f));
+            Parte(PrimitiveType.Cube, "Zapato", cadera, zapato, new Vector3(0f, -0.86f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f));
+
+            Transform hombro = new GameObject("PivoteBrazo" + n).transform;
+            hombro.SetParent(modelo, false);
+            hombro.localPosition = new Vector3(lado * 0.27f, 1.47f, 0f);
+            hombro.localRotation = Quaternion.Euler(0f, 0f, lado * 6f);
+            Parte(PrimitiveType.Capsule, "Brazo", hombro, camisa, new Vector3(0f, -0.28f, 0f), new Vector3(0.12f, 0.3f, 0.12f));
+            Parte(PrimitiveType.Sphere, "Mano", hombro, piel, new Vector3(0f, -0.6f, 0f), Vector3.one * 0.11f);
+        }
+
+        Parte(PrimitiveType.Capsule, "Torso", modelo, camisa, new Vector3(0f, 1.2f, 0f), new Vector3(0.42f, 0.34f, 0.26f));
+        Parte(PrimitiveType.Cylinder, "Cuello", modelo, piel, new Vector3(0f, 1.55f, 0f), new Vector3(0.1f, 0.05f, 0.1f));
+        Parte(PrimitiveType.Sphere, "Cabeza", modelo, piel, new Vector3(0f, 1.69f, 0f), new Vector3(0.24f, 0.27f, 0.25f));
+        Parte(PrimitiveType.Sphere, "Pelo", modelo, pelo, new Vector3(0f, 1.75f, -0.02f), new Vector3(0.26f, 0.2f, 0.27f));
+        foreach (float lado in new[] { -1f, 1f })
+            Parte(PrimitiveType.Sphere, "Ojo", modelo, ojo, new Vector3(lado * 0.05f, 1.7f, 0.115f), Vector3.one * 0.035f);
+        if (mochila)
+            Parte(PrimitiveType.Cube, "Mochila", modelo, Mat("Mochila", "#2F3E46"), new Vector3(0f, 1.22f, -0.18f), new Vector3(0.3f, 0.36f, 0.13f));
+
+        foreach (Transform t in modelo.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = capa;
+    }
+
+    static GameObject Parte(PrimitiveType tipo, string nombre, Transform padre, Material mat, Vector3 pos, Vector3 escala)
+    {
+        GameObject g = Primitiva(tipo, nombre, padre, mat, false);
+        g.transform.localPosition = pos;
+        g.transform.localScale = escala;
+        return g;
     }
 
     static GameObject Primitiva(PrimitiveType tipo, string nombre, Transform padre, Material mat, bool colision)

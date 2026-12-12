@@ -36,6 +36,8 @@ public class IndicadorFlotante : MonoBehaviour
         float t = Time.time;
         transform.position = objetivo.position + Vector3.up * (altura + Mathf.Sin(t * 3f) * 0.15f);
         transform.rotation = Quaternion.Euler(0f, t * 120f, 0f);
+        // Late (crece y se achica) para llamar más la atención.
+        transform.localScale = Vector3.one * (1f + 0.18f * Mathf.Sin(t * 6f));
     }
 
     public void Configurar(Transform obj, Condicion c, float alto, GameObject vis)

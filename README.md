@@ -121,4 +121,4 @@ Base del proyecto hecha en clase y tutorial "Unity 6 desde cero: un simulador de
 - Los fuegos pequeños (los que sí se apagan) **parpadean** y muestran un **aro verde** en el piso mientras tienes el extintor.
 
 ### Personas
-- Miden ≈1,4 m y el jugador puede **atravesarlas**, así no bloquean puertas ni pasillos cuando te siguen.
+- Tienen piernas, brazos (se balancean al caminar), cabeza con pelo y ojos, y los estudiantes llevan mochila. Miden ≈1,4 m y el jugador puede **atravesarlas**, así no bloquean puertas ni pasillos cuando te siguen.

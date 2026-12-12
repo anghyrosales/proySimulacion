@@ -107,7 +107,7 @@ public static class GeneradorFICCT
         MuroX("Muro_SalaDocentes_Escalera", muros, ZFrente, MedioPasillo, X1, y, AltoMuro, "Pared", new Hueco(2.0f, 3.0f, AltoPuerta));
         MuroZ("Muro_SalaDocentes_Hall", muros, MedioPasillo, ZFrente, 38f, y, AltoMuro, "Pared");
         MuroX("Muro_SalaDocentes_Frente", muros, 38f, MedioPasillo, X1, y, AltoMuro, "Pared");
-        Cartel(mob, "SALA DE DOCENTES", new Vector3(5.5f, 2.6f, 33.88f), 0f);
+        Cartel(mob, "SALA DE DOCENTES", new Vector3(5.5f, 2.6f, 33.82f), 0f);
         Banca(mob, new Vector3(5.5f, y, 39.2f), 4f, true);
 
         // Detrás de la escalera: Cajas (oficina con ventanillas) y Centro Interno, con las puertas hacia la escalera.
@@ -116,8 +116,8 @@ public static class GeneradorFICCT
         MuroZ("Muro_Cajas_Hall", muros, -MedioPasillo, 18f, ZBloque, y, AltoMuro, "Pared",
               new Hueco(19.5f, 21.3f, 1.9f, 1.0f), new Hueco(22.8f, 24.6f, 1.9f, 1.0f));
         MuroZ("Muro_Cajas_Centro", muros, 3.5f, 18f, ZBloque, y, AltoMuro, "Pared");
-        Cartel(mob, "CAJAS", new Vector3(0.5f, 2.6f, 28.12f), 180f);
-        Cartel(mob, "CENTRO INTERNO", new Vector3(4.7f, 2.6f, 28.12f), 180f);
+        Cartel(mob, "CAJAS", new Vector3(0.5f, 2.6f, 28.18f), 180f);
+        Cartel(mob, "CENTRO INTERNO", new Vector3(5.6f, 2.6f, 28.18f), 180f);
         Mesa(mob, new Vector3(-1.4f, y, 19.3f), new Vector3(-0.8f, y, 24.8f));   // mostrador de las ventanillas
 
         // Biblioteca al fondo, con dos puertas de blindex hacia el pasillo techado.
@@ -133,7 +133,7 @@ public static class GeneradorFICCT
             float z = 10.2f + i * 1.9f;
             Caja("PanelCarrera", mob, new Vector3(-2.16f, 0.3f, z), new Vector3(-2.12f, 2.8f, z + 1.6f), carreras[i], false);
         }
-        Cartel(mob, "BIBLIOTECA", new Vector3(-2.18f, 2.6f, 5.5f), 90f);
+        Cartel(mob, "BIBLIOTECA", new Vector3(-2.25f, 2.6f, 5.5f), 90f);
         for (int i = 0; i < 4; i++)
             Caja("Estante", mob, new Vector3(8.9f, y, 0f + i * 4f), new Vector3(9.4f, y + 2.2f, 2.8f + i * 4f), "Madera");
         Mesa(mob, new Vector3(2f, y, 3f), new Vector3(6f, y, 4.2f));
@@ -147,7 +147,7 @@ public static class GeneradorFICCT
         foreach (float z in new[] { 35.6f, 37.1f, 38.6f })
             Banca(mob, new Vector3(-5f, y, z), 4f, true);
 
-        Cartel(mob, "PLANTA BAJA", new Vector3(-1.37f, 2.75f, 33.0f), -90f, true, 2.0f);
+        Cartel(mob, "PLANTA BAJA", new Vector3(-1.3f, 2.75f, 33.0f), -90f, true, 2.0f);
         Marcador(zonas, "PB_Hall", new Vector3(0f, y, 31f));
         Marcador(zonas, "PB_Escalera", new Vector3(2.3f, y, 30f));
         Marcador(zonas, "PB_SalidaEmergencia", new Vector3(0f, y, -5.2f));
@@ -222,8 +222,12 @@ public static class GeneradorFICCT
                 string nombre = lab ? p + "_Laboratorio" : $"{p}_Aula_{sufijo}{i + 1}";
                 Marcador(zonas, nombre, new Vector3(xCentro, y, (a + b) / 2f));
                 Marcador(zonas, nombre + "_Puerta", new Vector3(lado * 0.8f, y, b - 1.1f));
-                if (!lab) Pupitres(mob, lado, a, y);
-                PlacaAula(mob, lado, b - 1.6f, y, lab ? "LAB" : $"{k}{(lado < 0 ? 1 : 2)}{i + 1}");
+                if (k == 4) Laboratorio(mob, lado, a, y);
+                else Pupitres(mob, lado, a, y);
+                // Numeración desde la escalera: derecha 11, 13, 15...; izquierda 12, 14, 16...
+                int orden = 3 - i;
+                int numero = k * 10 + (lado > 0 ? 1 : 2) + 2 * orden;
+                PlacaAula(mob, lado, b - 1.6f, y, k == 4 ? $"LAB {numero}" : $"AULA {numero}");
                 DiarioMural(mob, lado, a + 3f, y);
             }
 
@@ -246,11 +250,10 @@ public static class GeneradorFICCT
         Caja("Gabinete", mob, new Vector3(-1.5f, y + 0.9f, 25.2f), new Vector3(-1.38f, y + 1.6f, 25.8f), "Pulsador", false);
         Caja("Vidrio", mob, new Vector3(-1.39f, y + 0.95f, 25.25f), new Vector3(-1.37f, y + 1.55f, 25.75f), "Vidrio", false);
         Caja("Caneria", mob, new Vector3(-1.48f, y, 24.9f), new Vector3(-1.4f, y + AltoMuro, 24.98f), "Pulsador", false);
-        Cartel(mob, $"PISO {k}", new Vector3(-1.37f, y + 2.75f, 33.0f), -90f, true, 2.4f);
+        Cartel(mob, $"PISO {k}", new Vector3(-1.3f, y + 2.75f, 33.0f), -90f, true, 2.4f);
 
         if (k == 4)
         {
-            Laboratorio(mob, y);
             Baranda(mob, new Vector3(XTramos, y, 31.2f), new Vector3(XTramos + 0.1f, y, 33.9f));
         }
         LucesTecho(nivel, y);
@@ -308,18 +311,28 @@ public static class GeneradorFICCT
             for (float z = 34.9f; z <= 39.2f; z += 0.85f)
             {
                 if (Mathf.Abs(x) < 0.9f) continue;   // pasillo central
-                Silla(mob, new Vector3(x, y, z));
+                Silla(mob, new Vector3(x, y, z), -90f);
             }
         Marcador(zonas, p + "_Auditorio", new Vector3(0f, y, 37f));
     }
 
-    static void Silla(Transform padre, Vector3 pos)
+    // Silla con paleta. rotY = 0: mira hacia +Z (el frente del aula).
+    static void Silla(Transform padre, Vector3 pos, float rotY = 0f)
     {
         Transform s = Grupo("Silla", padre);
-        Caja("Asiento", s, pos + new Vector3(-0.22f, 0.42f, -0.22f), pos + new Vector3(0.22f, 0.47f, 0.22f), "SillaAzul", false);
-        Caja("Respaldo", s, pos + new Vector3(0.18f, 0.47f, -0.22f), pos + new Vector3(0.22f, 0.9f, 0.22f), "SillaAzul", false);
-        Caja("Paleta", s, pos + new Vector3(-0.3f, 0.7f, 0.1f), pos + new Vector3(0.05f, 0.73f, 0.35f), "Blanco", false);
-        Caja("Patas", s, pos + new Vector3(-0.2f, 0f, -0.2f), pos + new Vector3(0.2f, 0.42f, 0.2f), "Metal", false);
+        s.SetPositionAndRotation(pos, Quaternion.Euler(0f, rotY, 0f));
+        SillaParte("Asiento", s, new Vector3(-0.22f, 0.42f, -0.22f), new Vector3(0.22f, 0.47f, 0.22f), "SillaAzul");
+        SillaParte("Respaldo", s, new Vector3(-0.22f, 0.47f, -0.22f), new Vector3(0.22f, 0.9f, -0.18f), "SillaAzul");
+        SillaParte("Paleta", s, new Vector3(0.05f, 0.7f, -0.05f), new Vector3(0.32f, 0.73f, 0.3f), "Blanco");
+        SillaParte("Patas", s, new Vector3(-0.2f, 0f, -0.2f), new Vector3(0.2f, 0.42f, 0.2f), "Metal");
+    }
+
+    static void SillaParte(string nombre, Transform silla, Vector3 min, Vector3 max, string mat)
+    {
+        GameObject g = Caja(nombre, silla, Vector3.zero, Vector3.one, mat, false);
+        g.transform.localPosition = (min + max) / 2f;
+        g.transform.localRotation = Quaternion.identity;
+        g.transform.localScale = max - min;
     }
 
     // Espacio de mesas junto al baño de hombres (pisos 1 y 2).
@@ -333,27 +346,43 @@ public static class GeneradorFICCT
         Caja("Bebedero", mob, new Vector3(2.0f, y, 0.15f), new Vector3(2.4f, y + 1.1f, 0.5f), "Metal");
     }
 
-    // Pupitres sin colisión (no estorban al NavMesh).
+    // Aula normal: pupitres mirando al frente (+Z), pizarra en la pared del frente y escritorio del docente.
     static void Pupitres(Transform mob, int lado, float zAula, float y)
     {
         for (int f = 0; f < 3; f++)
             for (int c = 0; c < 3; c++)
-                Silla(mob, new Vector3(lado * (3.6f + c * 1.6f), y, zAula + 1.6f + f * 1.5f));
+                Silla(mob, new Vector3(lado * (3.6f + c * 1.6f), y, zAula + 1.3f + f * 1.4f));
+        FrenteAula(mob, lado, zAula, y);
     }
 
-    static void Laboratorio(Transform mob, float y)
+    static void FrenteAula(Transform mob, int lado, float zAula, float y)
+    {
+        float zFrente = zAula + 7f - 0.12f;
+        Caja("Pizarra", mob, new Vector3(Mathf.Min(lado * 3.5f, lado * 8f), y + 0.9f, zFrente - 0.03f),
+             new Vector3(Mathf.Max(lado * 3.5f, lado * 8f), y + 2.1f, zFrente), "Pizarra", false);
+        Mesa(mob, new Vector3(Mathf.Min(lado * 6.4f, lado * 7.8f), y, zAula + 5.4f), new Vector3(Mathf.Max(lado * 6.4f, lado * 7.8f), y, zAula + 6.1f));
+    }
+
+    // Laboratorio de computación (todas las aulas del piso 4): mesas con computadoras y sillas.
+    static void Laboratorio(Transform mob, int lado, float zAula, float y)
     {
         Transform lab = Grupo("Laboratorio", mob);
         for (int fila = 0; fila < 3; fila++)
         {
-            float z = 1.6f + fila * 2.1f;
-            Mesa(lab, new Vector3(3.2f, y, z - 0.35f), new Vector3(8.8f, y, z + 0.35f));
+            float z = zAula + 1.6f + fila * 1.6f;
+            Mesa(lab, new Vector3(Mathf.Min(lado * 3f, lado * 8.8f), y, z - 0.3f), new Vector3(Mathf.Max(lado * 3f, lado * 8.8f), y, z + 0.3f));
             for (int c = 0; c < 4; c++)
             {
-                float x = 3.9f + c * 1.4f;
-                Caja("Monitor", lab, new Vector3(x - 0.28f, y + 0.8f, z + 0.12f), new Vector3(x + 0.28f, y + 1.15f, z + 0.17f), "Monitor", false);
+                float x = lado * (3.6f + c * 1.45f);
+                Caja("Monitor", lab, new Vector3(x - 0.27f, y + 0.8f, z + 0.12f), new Vector3(x + 0.27f, y + 1.15f, z + 0.16f), "Monitor", false);
+                Caja("Pantalla", lab, new Vector3(x - 0.24f, y + 0.83f, z + 0.115f), new Vector3(x + 0.24f, y + 1.12f, z + 0.12f), "Pantalla", false);
+                Caja("Teclado", lab, new Vector3(x - 0.2f, y + 0.775f, z - 0.15f), new Vector3(x + 0.2f, y + 0.79f, z - 0.02f), "Monitor", false);
+                Caja("CPU", lab, new Vector3(x + 0.3f, y, z - 0.1f), new Vector3(x + 0.5f, y + 0.42f, z + 0.25f), "Monitor", false);
+                Silla(lab, new Vector3(x, y, z - 0.65f));
             }
         }
+        Caja("Pizarra", lab, new Vector3(Mathf.Min(lado * 3.5f, lado * 8f), y + 0.9f, zAula + 6.85f),
+             new Vector3(Mathf.Max(lado * 3.5f, lado * 8f), y + 2.1f, zAula + 6.88f), "Pizarra", false);
     }
 
     static void LucesTecho(Transform nivel, float y)
@@ -659,7 +688,7 @@ public static class GeneradorFICCT
         Object.DestroyImmediate(placa.GetComponent<Collider>());
         placa.transform.SetParent(g.transform, false);
         placa.transform.localPosition = new Vector3(0f, 0f, 0.03f);
-        placa.transform.localScale = new Vector3(ancho, letra * 0.22f, 0.03f);
+        placa.transform.localScale = new Vector3(ancho, letra * 0.26f, 0.03f);
         placa.GetComponent<MeshRenderer>().sharedMaterial = materiales["Letrero"];
         var t = g.AddComponent<TMPro.TextMeshPro>();
         t.text = texto;
@@ -673,7 +702,7 @@ public static class GeneradorFICCT
     // Placa con el número del aula junto a la puerta.
     static void PlacaAula(Transform padre, int lado, float zPuerta, float y, string numero)
     {
-        Cartel(padre, numero, new Vector3(lado * 1.37f, y + 2.25f, zPuerta - 0.4f), lado < 0 ? -90f : 90f, true, 1.1f);
+        Cartel(padre, numero, new Vector3(lado * 1.3f, y + 2.3f, zPuerta - 0.55f), lado < 0 ? -90f : 90f, true, 1.1f);
     }
 
     // Diario mural en el pasillo (como los de las fotos).
@@ -842,6 +871,9 @@ public static class GeneradorFICCT
         Material(carpeta, "Cancha", "#4E9A3A", 0.05f);
         Material(carpeta, "Zocalo", "#6E7378", 0.3f);
         Material(carpeta, "Pulsador", "#D41C1C", 0.4f);
+        Material pantalla = Material(carpeta, "Pantalla", "#2A5DA8", 0.8f);
+        pantalla.EnableKeyword("_EMISSION");
+        pantalla.SetColor("_EmissionColor", new Color(0.15f, 0.35f, 0.7f));
         Material(carpeta, "Copa2", "#52923A", 0.05f);
         Material letrero = Material(carpeta, "Letrero", "#1F5FAF", 0.5f);
         letrero.EnableKeyword("_EMISSION");

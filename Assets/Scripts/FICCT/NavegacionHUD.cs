@@ -13,6 +13,7 @@ public class NavegacionHUD : MonoBehaviour
     [SerializeField] TMP_Text textoCercania;
     [SerializeField] Camera camaraMapa;
     [SerializeField] RectTransform marcoMapa;
+    [SerializeField] Transform marcaJugador;   // flecha roja del mapa: late para que se note
     [SerializeField] float alturaPiso = 3.5f;
     [SerializeField] float radioAviso = 9f;
     [SerializeField] Vector2 tamanoChico = new Vector2(330f, 330f);
@@ -33,6 +34,8 @@ public class NavegacionHUD : MonoBehaviour
     {
         ActualizarPiso();
         ActualizarCercania();
+        if (marcaJugador != null)
+            marcaJugador.localScale = Vector3.one * (1f + 0.18f * Mathf.Sin(Time.time * 6f));
 
         if (Keyboard.current.mKey.wasPressedThisFrame)
         {

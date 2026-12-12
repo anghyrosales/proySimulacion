@@ -22,12 +22,15 @@ public class FocoFuego : MonoBehaviour
     public bool Grande => grande;
 
     float vidaActual;
+    Transform marcaMapa;   // punto rojo en el mapa, visible solo mientras arde
     float intensidadLuz;
     SaludJugador jugadorDentro;
 
     void Awake()
     {
         vidaActual = vida;
+        marcaMapa = transform.Find("MarcaMapa");
+        if (marcaMapa != null) marcaMapa.gameObject.SetActive(false);
         if (luz != null) { intensidadLuz = luz.intensity; luz.enabled = false; }
         foreach (ParticleSystem p in particulas) p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         if (bloqueo != null) bloqueo.SetActive(false);
@@ -44,6 +47,7 @@ public class FocoFuego : MonoBehaviour
         if (sonido != null) sonido.Play();
         if (bloqueo != null) bloqueo.SetActive(true);
         foreach (Collider c in GetComponents<Collider>()) c.enabled = true;
+        if (marcaMapa != null) marcaMapa.gameObject.SetActive(true);
     }
 
     void Update()
@@ -54,6 +58,9 @@ public class FocoFuego : MonoBehaviour
         float paso = (escalaMaxima - escalaInicial) / segundosHastaMaximo * Time.deltaTime;
         float escala = Mathf.MoveTowards(transform.localScale.x, escalaMaxima, paso);
         transform.localScale = Vector3.one * escala;
+
+        if (marcaMapa != null)
+            marcaMapa.position = new Vector3(transform.position.x, transform.position.y + 2.3f, transform.position.z);
 
         if (luz != null)
             luz.intensity = intensidadLuz * (0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 8f, transform.position.x));
@@ -80,6 +87,7 @@ public class FocoFuego : MonoBehaviour
         if (sonido != null) sonido.Stop();
         if (bloqueo != null) bloqueo.SetActive(false);
         foreach (Collider c in GetComponents<Collider>()) c.enabled = false;
+        if (marcaMapa != null) marcaMapa.gameObject.SetActive(false);
         if (GestorSimulacion.Instancia != null) GestorSimulacion.Instancia.RegistrarFuegoApagado();
     }
 

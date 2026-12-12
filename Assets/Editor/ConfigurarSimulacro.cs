@@ -197,8 +197,8 @@ public static class ConfigurarSimulacro
         camMapa.nearClipPlane = 0.05f;
         camMapa.farClipPlane = 3.4f;
         camMapa.clearFlags = CameraClearFlags.SolidColor;
-        camMapa.backgroundColor = new Color(0.08f, 0.1f, 0.14f);
-        camMapa.cullingMask = ~((1 << 2) | (1 << 5));   // sin humo ni UI
+        camMapa.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
+        camMapa.cullingMask = 1 << capaMapa;             // solo el plano esquemático (líneas guía)
         const string rutaRT = "Assets/Materiales/RT_Mapa.renderTexture";
         RenderTexture rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(rutaRT);
         if (rt == null)
@@ -214,7 +214,7 @@ public static class ConfigurarSimulacro
         marco.anchorMin = marco.anchorMax = marco.pivot = new Vector2(1, 1);
         marco.anchoredPosition = new Vector2(-30, -80);
         marco.sizeDelta = new Vector2(330, 330);
-        marco.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.9f);
+        marco.gameObject.AddComponent<Image>().color = new Color(0.25f, 0.8f, 1f, 0.9f);
         RectTransform imagen = NuevoRect("Imagen", marco);
         Estirar(imagen);
         imagen.offsetMin = new Vector2(4, 4);
@@ -231,15 +231,25 @@ public static class ConfigurarSimulacro
         GameObject marca = new GameObject("MarcaMapa");
         marca.transform.SetParent(jugador.transform, false);
         marca.transform.localPosition = new Vector3(0f, 2.3f, 0f);
-        GameObject circulo = Primitiva(PrimitiveType.Cylinder, "Circulo", marca.transform, Mat("MapaJugador", "#FF2A2A"), false);
-        circulo.transform.localScale = new Vector3(1.4f, 0.02f, 1.4f);
-        GameObject punta = Primitiva(PrimitiveType.Cube, "Punta", marca.transform, Mat("MapaJugador", "#FF2A2A"), false);
-        punta.transform.localPosition = new Vector3(0f, 0f, 1.0f);
+        GameObject borde = Primitiva(PrimitiveType.Cylinder, "Borde", marca.transform, MatPlano("MapaBlanco", Color.white), false);
+        borde.transform.localScale = new Vector3(2.6f, 0.01f, 2.6f);
+        GameObject circulo = Primitiva(PrimitiveType.Cylinder, "Circulo", marca.transform, MatPlano("MapaJugador", new Color(1f, 0.15f, 0.15f)), false);
+        circulo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+        circulo.transform.localScale = new Vector3(2.1f, 0.01f, 2.1f);
+        GameObject punta = Primitiva(PrimitiveType.Cube, "Punta", marca.transform, MatPlano("MapaJugador", new Color(1f, 0.15f, 0.15f)), false);
+        punta.transform.localPosition = new Vector3(0f, 0.03f, 1.5f);
         punta.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
-        punta.transform.localScale = new Vector3(0.8f, 0.02f, 0.8f);
+        punta.transform.localScale = new Vector3(1.3f, 0.01f, 1.3f);
+        GameObject puntaBorde = Primitiva(PrimitiveType.Cube, "PuntaBorde", marca.transform, MatPlano("MapaBlanco", Color.white), false);
+        puntaBorde.transform.localPosition = new Vector3(0f, 0f, 1.6f);
+        puntaBorde.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+        puntaBorde.transform.localScale = new Vector3(1.7f, 0.01f, 1.7f);
         foreach (Transform t in marca.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = capaMapa;
 
         CrearEtiquetasMapa(capaMapa);
+        CrearPlanoMapa(capaMapa);
+        // Las marcas del mapa no se muestran en la vista Scene (solo las ve la cámara del mapa).
+        Tools.visibleLayers &= ~(1 << capaMapa);
 
         NavegacionHUD nav = raizHud.gameObject.AddComponent<NavegacionHUD>();
         Asignar(nav, "jugador", jugador.transform);
@@ -247,6 +257,7 @@ public static class ConfigurarSimulacro
         Asignar(nav, "textoCercania", cercania);
         Asignar(nav, "camaraMapa", camMapa);
         Asignar(nav, "marcoMapa", marco);
+        Asignar(nav, "marcaJugador", marca.transform);
     }
 
     static void CrearEtiquetasMapa(int capa)
@@ -258,9 +269,9 @@ public static class ConfigurarSimulacro
         for (int k = 0; k <= 4; k++)
         {
             float y = k * AltoPiso + 2.6f;
-            Etiqueta(raiz, "ASCENSORES", new Vector3(k == 0 ? -3.5f : -5.5f, y, 31f), 10.4f, new Color(1f, 0.85f, 0.2f), capa);
-            Etiqueta(raiz, "ESCALERA", new Vector3(6.2f, y, 31f), 10.4f, new Color(0.3f, 1f, 0.4f), capa);
-            Etiqueta(raiz, "SALIDA DE\nEMERGENCIA", new Vector3(0f, y, -10f), 8.8f, new Color(0.3f, 1f, 0.4f), capa);
+            Etiqueta(raiz, "ASCENSORES", new Vector3(k == 0 ? -3.5f : -5.5f, y, 31f), k == 0 ? 7f : 10.4f, new Color(0.1f, 0.1f, 0.1f), capa);
+            Etiqueta(raiz, "ESCALERA", new Vector3(6.2f, y, 31f), 10.4f, Color.white, capa);
+            Etiqueta(raiz, "SALIDA DE\nEMERGENCIA", new Vector3(0f, y, -10f), 8.8f, Color.white, capa);
             if (k == 0)
             {
                 Etiqueta(raiz, "ENTRADA", new Vector3(0f, y, 42.5f), 10.4f, Color.white, capa);
@@ -278,6 +289,83 @@ public static class ConfigurarSimulacro
                 Etiqueta(raiz, frente, new Vector3(0f, y, 37f), 10.4f, Color.white, capa);
             }
         }
+    }
+
+    // Dibuja el plano del mapa: cada pared del edificio se vuelve una línea clara, los ascensores un bloque
+    // amarillo, la escalera un recuadro verde, y una línea punteada verde marca el camino de evacuación.
+    static void CrearPlanoMapa(int capa)
+    {
+        GameObject viejo = GameObject.Find("PlanoMapa");
+        if (viejo != null) Object.DestroyImmediate(viejo);
+        Transform raiz = new GameObject("PlanoMapa").transform;
+        Material linea = MatPlano("MapaLinea", new Color(0.55f, 0.85f, 1f));
+        Material ascensor = MatPlano("MapaAscensor", new Color(1f, 0.8f, 0.15f));
+        Material escalera = MatPlano("MapaEscalera", new Color(0.2f, 0.75f, 0.35f));
+        Material ruta = MatPlano("MapaRuta", new Color(0.3f, 1f, 0.45f));
+        Material piso = MatPlano("MapaPiso", new Color(0.1f, 0.13f, 0.19f));
+
+        Transform ficct = GameObject.Find("FICCT").transform;
+        for (int k = 0; k <= 4; k++)
+        {
+            float y = k * AltoPiso + 2.4f;
+            Transform nivel = ficct.Find(k == 0 ? "PlantaBaja" : $"Piso_{k}");
+            Transform grupo = new GameObject(k == 0 ? "Mapa_PB" : $"Mapa_P{k}").transform;
+            grupo.SetParent(raiz);
+
+            Plano(grupo, "Piso", new Vector3(0f, y - 0.05f, 17f), new Vector3(19f, 46f), piso, capa);
+            foreach (Renderer r in nivel.Find("Muros").GetComponentsInChildren<Renderer>())
+            {
+                if (r.name != "Tramo" && r.name != "Antepecho") continue;
+                Bounds b = r.bounds;
+                Plano(grupo, "Linea", new Vector3(b.center.x, y, b.center.z), new Vector2(b.size.x + 0.15f, b.size.z + 0.15f), linea, capa);
+            }
+            foreach (Renderer r in nivel.Find("Ascensores").GetComponentsInChildren<Renderer>())
+            {
+                if (r.name != "Bloque") continue;
+                Bounds b = r.bounds;
+                Plano(grupo, "Ascensores", new Vector3(b.center.x, y + 0.01f, b.center.z), new Vector2(b.size.x, b.size.z), ascensor, capa);
+            }
+            Plano(grupo, "Escalera", new Vector3(6.25f, y + 0.01f, 31f), new Vector2(6.3f, 5.8f), escalera, capa);
+            Plano(grupo, "TorreEmergencia", new Vector3(0f, y + 0.01f, -9.5f), new Vector2(4f, 7f), escalera, capa);
+
+            // Camino de evacuación: puntos verdes por el pasillo hacia la escalera y hacia la salida de emergencia.
+            for (float z = -5f; z <= 30f; z += 1.6f)
+                Plano(grupo, "Ruta", new Vector3(0f, y + 0.02f, z), new Vector2(0.45f, 0.8f), ruta, capa);
+            if (k == 0)
+            {
+                for (float z = 34f; z <= 46f; z += 1.6f) Plano(grupo, "Ruta", new Vector3(0f, y + 0.02f, z), new Vector2(0.45f, 0.8f), ruta, capa);
+                for (float x = 1.6f; x <= 15f; x += 1.6f) Plano(grupo, "Ruta", new Vector3(x, y + 0.02f, 46f), new Vector2(0.8f, 0.45f), ruta, capa);
+                for (float x = -1f; x >= -8f; x -= 1.6f) Plano(grupo, "Ruta", new Vector3(x, y + 0.02f, -4.5f), new Vector2(0.8f, 0.45f), ruta, capa);
+                for (float x = 1f; x <= 15f; x += 1.6f) Plano(grupo, "Ruta", new Vector3(x, y + 0.02f, -4.5f), new Vector2(0.8f, 0.45f), ruta, capa);
+                Plano(grupo, "Plaza", new Vector3(21f, y - 2.2f, 15f), new Vector2(12f, 14f), escalera, capa);
+            }
+        }
+    }
+
+    static void Plano(Transform padre, string nombre, Vector3 centro, Vector2 tam, Material mat, int capa)
+    {
+        GameObject g = Primitiva(PrimitiveType.Cube, nombre, padre, mat, false);
+        g.transform.position = centro;
+        g.transform.localScale = new Vector3(tam.x, 0.02f, tam.y);
+        g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        g.layer = capa;
+    }
+
+    // Material sin iluminación: el mapa se ve igual con las luces de emergencia.
+    static Material MatPlano(string nombre, Color color)
+    {
+        string ruta = $"Assets/Materiales/FICCT/Mat_{nombre}.mat";
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            AssetDatabase.CreateAsset(m, ruta);
+        }
+        Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        if (m.shader != unlit) m.shader = unlit;
+        m.SetColor("_BaseColor", color);
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     static void Etiqueta(Transform padre, string texto, Vector3 pos, float letra, Color color, int capa)
@@ -442,6 +530,14 @@ public static class ConfigurarSimulacro
             obs.carving = true;
         }
 
+        int capaMapaF = LayerMask.NameToLayer("Mapa");
+        if (capaMapaF >= 0)
+        {
+            GameObject marca = Primitiva(PrimitiveType.Cylinder, "MarcaMapa", f.transform, MatPlano("MapaFuego", new Color(1f, 0.25f, 0.05f)), false);
+            marca.transform.localPosition = new Vector3(0f, 2.3f, 0f);
+            marca.transform.localScale = new Vector3(2f, 0.01f, 2f);
+            marca.layer = capaMapaF;
+        }
         FocoFuego foco = f.AddComponent<FocoFuego>();
         foco.Configurar(grande, f.GetComponentsInChildren<ParticleSystem>(true).Where(p => p.transform.parent == f.transform).ToArray(),
                         f.GetComponentInChildren<Light>(true), f.GetComponentInChildren<AudioSource>(true), bloqueo);
@@ -568,11 +664,15 @@ public static class ConfigurarSimulacro
         GameObject panelGo = Primitiva(PrimitiveType.Cube, "Panel", g.transform, mat, false);
         panelGo.transform.localPosition = Vector3.zero;
         panelGo.transform.localRotation = Quaternion.identity;
-        panelGo.transform.localScale = new Vector3(0.4f + texto.Length * 0.14f, 0.45f, 0.06f);
+        float ancho = 0.6f + texto.Length * 0.17f;
+        panelGo.transform.localScale = new Vector3(ancho, 0.45f, 0.06f);
         TMP_Text t = Texto3D("Texto", g.transform, Vector3.zero, Quaternion.identity, texto, 2.3f, Color.white);
         t.fontStyle = FontStyles.Bold;
-        t.rectTransform.sizeDelta = new Vector2(0.4f + texto.Length * 0.14f, 0.45f);
-        t.transform.localPosition = new Vector3(0f, 0f, -0.03f);
+        t.rectTransform.sizeDelta = new Vector2(ancho - 0.15f, 0.42f);
+        t.enableAutoSizing = true;      // el texto se achica si no entra en el panel
+        t.fontSizeMin = 0.8f;
+        t.fontSizeMax = 2.3f;
+        t.transform.localPosition = new Vector3(0f, 0f, -0.06f);
         t.transform.localRotation = Quaternion.identity;
         SenalSalida s = g.AddComponent<SenalSalida>();
         s.Configurar(panelGo.GetComponent<Renderer>(), t, texto, seBloquea);
@@ -742,6 +842,16 @@ public static class ConfigurarSimulacro
         a.stoppingDistance = 0.3f;
         a.avoidancePriority = Random.Range(30, 70);
 
+        int capaMapa = LayerMask.NameToLayer("Mapa");
+        if (capaMapa >= 0)
+        {
+            bool ayuda = tipo != PersonaFICCT.Tipo.Normal;
+            GameObject punto = Primitiva(PrimitiveType.Cylinder, "MarcaMapa", p.transform,
+                                         MatPlano(ayuda ? "MapaAyuda" : "MapaPersona", ayuda ? new Color(1f, 0.55f, 0.1f) : new Color(0.4f, 0.6f, 1f)), false);
+            punto.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            punto.transform.localScale = ayuda ? new Vector3(1.4f, 0.01f, 1.4f) : new Vector3(0.7f, 0.01f, 0.7f);
+            punto.layer = capaMapa;
+        }
         PersonaFICCT persona = p.AddComponent<PersonaFICCT>();
         persona.Configurar(tipo, rutina, salida, encuentro, cuerpo.transform);
         return persona;

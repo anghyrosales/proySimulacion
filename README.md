@@ -122,3 +122,13 @@ Base del proyecto hecha en clase y tutorial "Unity 6 desde cero: un simulador de
 
 ### Personas
 - Tienen piernas, brazos (se balancean al caminar), cabeza con pelo y ojos, y los estudiantes llevan mochila. Miden ≈1,4 m y el jugador puede **atravesarlas**, así no bloquean puertas ni pasillos cuando te siguen.
+
+### Novedades de la última versión
+- **Extintores en gabinetes de vidrio** (E: romper el vidrio y tomarlo). El modelo tiene cuerpo, etiqueta, válvula, manómetro, manija, pasador y manguera. **Después de apagar un fuego el extintor queda vacío** y desaparece de la mano.
+- **Alarma intermitente**: las luces normales siguen cortadas y las de emergencia alternan entre rojo y blanco; la pantalla se tiñe de rojo solo en la fase roja.
+- El velo rojo por perder vida es más suave. La **barra de vida muestra el porcentaje** y la vida baja más lento (humo: 1,5/s de pie y 0,2/s agachado; fuego: 16/s pequeño y 30/s grande).
+- **Puertas cerradas** en algunas aulas (incluidas las de dos personas heridas) y en las oficinas de los pisos 2 y 3: se abren y cierran con **E**.
+- **Misiones** sobre un cuadro negro transparente; las cumplidas se marcan con [x] y en **verde**. **Tab** pliega o despliega el cuadro.
+- **Inhaladores** en botiquines de pared (uno por piso, flecha verde): con E devuelven **30% de vida**.
+- **Salto por el balcón** (piso 1, baranda del frente, solo en la emergencia): con E saltas y pierdes **50% de vida**; si tienes 50% o menos, no sobrevives y el simulacro falla.
+

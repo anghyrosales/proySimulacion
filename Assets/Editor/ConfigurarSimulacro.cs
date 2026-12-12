@@ -66,6 +66,7 @@ public static class ConfigurarSimulacro
         Asignar(gestor, "interactor", interactor);
         Asignar(gestor, "lanzador", lanzador);
         Asignar(gestor, "textoMisiones", hud.misiones);
+        Asignar(gestor, "fondoMisiones", hud.fondoMisiones);
         Asignar(gestor, "textoReloj", hud.reloj);
         Asignar(gestor, "textoAviso", hud.aviso);
         Asignar(gestor, "panel", hud.panel);
@@ -93,7 +94,7 @@ public static class ConfigurarSimulacro
                                         new Vector3(1.3f, 2 * AltoPiso + 0.9f, 8.6f), new Vector3(1.3f, 1 * AltoPiso + 0.9f, 16f) })
         {
             GameObject ext = CrearExtintor(raiz, pos);
-            Flecha(indicadores, ext.transform, IndicadorFlotante.Condicion.MientrasExista, 0.9f, amarillo);
+            Flecha(indicadores, ext.transform, IndicadorFlotante.Condicion.MientrasExista, 1.15f, amarillo);
         }
         CrearZonaSegura(raiz);
         CrearIncendio(raiz, incendio);
@@ -103,6 +104,18 @@ public static class ConfigurarSimulacro
         List<SenalSalida> senales = CrearSenales(raiz);
         CrearCartelesAscensor(raiz);
         CrearIluminacion(raiz, iluminacion);
+        Asignar(iluminacion, "destelloPantalla", hud.destello);
+        CrearPuertasInteriores(raiz);
+        Transform inhaladores = Grupo("Inhaladores", raiz);
+        Material verde = MatBrillo("FlechaInhalador", new Color(0.2f, 1f, 0.3f));
+        foreach (Vector3 pos in new[] { new Vector3(-1.4f, 4 * AltoPiso + 1.25f, 15.5f), new Vector3(-1.4f, 3 * AltoPiso + 1.25f, 1.5f),
+                                        new Vector3(-1.4f, 2 * AltoPiso + 1.25f, 22f), new Vector3(-1.4f, 1 * AltoPiso + 1.25f, 8.5f) })
+        {
+            GameObject modeloInh = CrearInhalador(inhaladores, pos);
+            Flecha(indicadores, modeloInh.transform, IndicadorFlotante.Condicion.MientrasExista, 0.65f, verde);
+        }
+        CrearSaltoBalcon(raiz);
+        CrearTextoVida(jugador);
         List<PersonaFICCT> personas = CrearPersonas(raiz);
         foreach (PersonaFICCT p in personas)
             if (p.gameObject.layer == capaInteractuable)   // heridas y desorientada
@@ -139,6 +152,8 @@ public static class ConfigurarSimulacro
         public IndicacionHUD indicacion;
         public TMP_Text misiones, reloj, aviso, carga, titulo, detalle;
         public GameObject panel;
+        public RectTransform fondoMisiones;
+        public Image destello;
     }
 
     static Hud CrearHud()
@@ -158,6 +173,22 @@ public static class ConfigurarSimulacro
         Estirar(raiz);
         Hud hud = new Hud();
 
+        // Velo rojo de la alarma (va primero: queda debajo de todo el HUD).
+        RectTransform destello = NuevoRect("DestelloAlarma", raiz);
+        Estirar(destello);
+        hud.destello = destello.gameObject.AddComponent<Image>();
+        hud.destello.color = new Color(1f, 0f, 0f, 0f);
+        hud.destello.raycastTarget = false;
+
+        // Cuadro negro transparente detrás de la lista de misiones (Tab lo pliega).
+        RectTransform fondo = NuevoRect("FondoMisiones", raiz);
+        fondo.anchorMin = fondo.anchorMax = fondo.pivot = new Vector2(0, 1);
+        fondo.anchoredPosition = new Vector2(18, -68);
+        fondo.sizeDelta = new Vector2(720, 250);
+        Image imgFondo = fondo.gameObject.AddComponent<Image>();
+        imgFondo.color = new Color(0f, 0f, 0f, 0.55f);
+        imgFondo.raycastTarget = false;
+        hud.fondoMisiones = fondo;
         hud.misiones = Texto("Misiones", raiz, new Vector2(0, 1), new Vector2(30, -75), new Vector2(700, 260), 26, TextAlignmentOptions.TopLeft);
         hud.reloj = Texto("Reloj", raiz, new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(400, 60), 40, TextAlignmentOptions.Top);
         hud.aviso = Texto("Aviso", raiz, new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(1300, 140), 34, TextAlignmentOptions.Top);
@@ -448,12 +479,12 @@ public static class ConfigurarSimulacro
     {
         Transform viejo = camara.Find("ExtintorEnMano");
         if (viejo != null) Object.DestroyImmediate(viejo.gameObject);
-        GameObject go = Primitiva(PrimitiveType.Cylinder, "ExtintorEnMano", camara, Mat("Extintor", "#C81E1E"), false);
-        go.transform.localPosition = new Vector3(0.32f, -0.42f, 0.55f);
-        go.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
-        go.transform.localScale = new Vector3(0.12f, 0.2f, 0.12f);
-        go.layer = 0;
-        return go;
+        Transform m = ModeloExtintor(camara, "ExtintorEnMano");
+        m.localPosition = new Vector3(0.34f, -0.68f, 0.62f);
+        m.localRotation = Quaternion.Euler(8f, 200f, 0f);
+        m.localScale = Vector3.one * 0.85f;
+        foreach (Transform t in m.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
+        return m.gameObject;
     }
 
     static GameObject CrearPulsador(Transform raiz, Vector3 pos)
@@ -467,14 +498,192 @@ public static class ConfigurarSimulacro
         return p;
     }
 
+    // Gabinete de pared con puerta de vidrio y el extintor adentro. Devuelve el extintor (para la flecha).
     static GameObject CrearExtintor(Transform raiz, Vector3 pos)
     {
-        GameObject e = Primitiva(PrimitiveType.Cylinder, "Extintor", raiz, Mat("Extintor", "#C81E1E"), true);
-        e.transform.position = pos;
-        e.transform.localScale = new Vector3(0.18f, 0.3f, 0.18f);
-        e.layer = capaInteractuable;
-        e.AddComponent<Extintor>();
-        return e;
+        Material rojo = Mat("GabineteRojo", "#B01818");
+        GameObject g = new GameObject("GabineteExtintor");
+        g.transform.SetParent(raiz);
+        g.transform.SetPositionAndRotation(new Vector3(1.27f, pos.y + 0.05f, pos.z), Quaternion.Euler(0f, -90f, 0f));   // el frente mira al pasillo
+        g.layer = capaInteractuable;
+
+        Parte(PrimitiveType.Cube, "Fondo", g.transform, rojo, new Vector3(0f, 0f, -0.12f), new Vector3(0.5f, 0.8f, 0.02f));
+        foreach (float l in new[] { -1f, 1f })
+        {
+            Parte(PrimitiveType.Cube, "Lateral", g.transform, rojo, new Vector3(l * 0.235f, 0f, 0f), new Vector3(0.03f, 0.8f, 0.26f));
+            Parte(PrimitiveType.Cube, "Tapa", g.transform, rojo, new Vector3(0f, l * 0.385f, 0f), new Vector3(0.5f, 0.03f, 0.26f));
+            Parte(PrimitiveType.Cube, "MarcoH", g.transform, rojo, new Vector3(0f, l * 0.375f, 0.12f), new Vector3(0.5f, 0.05f, 0.03f));
+            Parte(PrimitiveType.Cube, "MarcoV", g.transform, rojo, new Vector3(l * 0.225f, 0f, 0.12f), new Vector3(0.05f, 0.8f, 0.03f));
+        }
+        GameObject vidrio = Parte(PrimitiveType.Cube, "Vidrio", g.transform,
+                                  AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/FICCT/Mat_Vidrio.mat"),
+                                  new Vector3(0f, 0f, 0.125f), new Vector3(0.42f, 0.7f, 0.01f));
+        Parte(PrimitiveType.Cube, "Letrero", g.transform, rojo, new Vector3(0f, 0.5f, -0.05f), new Vector3(0.46f, 0.13f, 0.03f));
+        Texto3D("TextoLetrero", g.transform, g.transform.TransformPoint(new Vector3(0f, 0.5f, -0.03f)),
+                g.transform.rotation * Quaternion.Euler(0f, 180f, 0f), "EXTINTOR", 0.55f, Color.white);
+
+        Transform extintor = ModeloExtintor(g.transform, "Extintor");
+        extintor.localPosition = new Vector3(0f, -0.37f, 0f);
+        foreach (Transform t in g.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = capaInteractuable;
+        foreach (Renderer r in g.GetComponentsInChildren<Renderer>()) r.gameObject.isStatic = false;
+
+        BoxCollider c = g.AddComponent<BoxCollider>();
+        c.size = new Vector3(0.5f, 0.8f, 0.27f);
+        Extintor e = g.AddComponent<Extintor>();
+        e.Configurar(extintor.gameObject, vidrio);
+        return extintor.gameObject;
+    }
+
+    // Extintor con detalle: cuerpo rojo, etiqueta, hombro, válvula, manómetro, manija, pasador y manguera.
+    // Origen en la base, el frente (manómetro) mira a +Z. Mide ≈ 0,66 m.
+    static Transform ModeloExtintor(Transform padre, string nombre)
+    {
+        Material rojo = Mat("Extintor", "#C81E1E");
+        Material negro = Mat("Negro", "#121212");
+        Material metal = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/FICCT/Mat_Metal.mat") ?? Mat("Metal", "#9AA0A6");
+        Material blanco = Mat("Blanco", "#F2F2F2");
+        Material amarillo = Mat("PasadorAmarillo", "#F2C400");
+
+        Transform m = new GameObject(nombre).transform;
+        m.SetParent(padre, false);
+        Parte(PrimitiveType.Cylinder, "Base", m, negro, new Vector3(0f, 0.015f, 0f), new Vector3(0.176f, 0.015f, 0.176f));
+        Parte(PrimitiveType.Cylinder, "Cuerpo", m, rojo, new Vector3(0f, 0.27f, 0f), new Vector3(0.17f, 0.24f, 0.17f));
+        Parte(PrimitiveType.Cylinder, "Etiqueta", m, blanco, new Vector3(0f, 0.28f, 0f), new Vector3(0.173f, 0.075f, 0.173f));
+        Parte(PrimitiveType.Cylinder, "Franja", m, rojo, new Vector3(0f, 0.28f, 0f), new Vector3(0.175f, 0.012f, 0.175f));
+        Parte(PrimitiveType.Sphere, "Hombro", m, rojo, new Vector3(0f, 0.51f, 0f), new Vector3(0.17f, 0.09f, 0.17f));
+        Parte(PrimitiveType.Cylinder, "Cuello", m, metal, new Vector3(0f, 0.57f, 0f), new Vector3(0.05f, 0.025f, 0.05f));
+        Parte(PrimitiveType.Cube, "Valvula", m, metal, new Vector3(0f, 0.61f, 0f), new Vector3(0.06f, 0.05f, 0.08f));
+        GameObject manometro = Parte(PrimitiveType.Cylinder, "Manometro", m, blanco, new Vector3(0f, 0.61f, 0.045f), new Vector3(0.045f, 0.006f, 0.045f));
+        manometro.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        GameObject aguja = Parte(PrimitiveType.Cube, "Aguja", m, Mat("Verde", "#1FA84A"), new Vector3(0.008f, 0.615f, 0.049f), new Vector3(0.022f, 0.004f, 0.002f));
+        aguja.transform.localRotation = Quaternion.Euler(0f, 0f, 30f);
+        GameObject manija = Parte(PrimitiveType.Cube, "Manija", m, negro, new Vector3(0f, 0.655f, -0.03f), new Vector3(0.035f, 0.015f, 0.16f));
+        manija.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+        Parte(PrimitiveType.Cube, "Palanca", m, negro, new Vector3(0f, 0.628f, -0.04f), new Vector3(0.035f, 0.012f, 0.13f));
+        Parte(PrimitiveType.Cube, "Pasador", m, amarillo, new Vector3(0.04f, 0.625f, 0f), new Vector3(0.02f, 0.012f, 0.012f));
+        GameObject manguera = Parte(PrimitiveType.Capsule, "Manguera", m, negro, new Vector3(0.1f, 0.42f, 0.01f), new Vector3(0.028f, 0.17f, 0.028f));
+        manguera.transform.localRotation = Quaternion.Euler(0f, 0f, -6f);
+        Parte(PrimitiveType.Cylinder, "Union", m, negro, new Vector3(0.05f, 0.6f, 0f), new Vector3(0.025f, 0.05f, 0.025f)).transform.localRotation = Quaternion.Euler(0f, 0f, 70f);
+        Parte(PrimitiveType.Cylinder, "Boquilla", m, negro, new Vector3(0.11f, 0.2f, 0.01f), new Vector3(0.04f, 0.05f, 0.04f));
+        foreach (Renderer r in m.GetComponentsInChildren<Renderer>())
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return m;
+    }
+
+    // ---------------------------------------------------------------- Puertas interiores, inhaladores y balcón
+
+    // Aulas y oficinas que empiezan con la puerta cerrada (se abren con E).
+    static readonly (int piso, int lado, int aula)[] aulasCerradas =
+    {
+        (4, 1, 0),   // laboratorio con la persona herida del piso 4
+        (3, -1, 1),  // aula con la persona herida del piso 3
+        (4, -1, 2), (3, 1, 3), (2, 1, 2), (1, -1, 3),
+    };
+    static readonly float[] limitesAulas = { 0f, 7f, 14f, 21f, 28f };
+
+    static string NombreAula(int k, int lado, int i) =>
+        (k == 4 && lado > 0 && i == 0) ? "P4_Laboratorio" : $"P{k}_Aula_{(lado < 0 ? "Izq" : "Der")}{i + 1}";
+
+    static void CrearPuertasInteriores(Transform raiz)
+    {
+        Transform grupo = Grupo("PuertasInteriores", raiz);
+        foreach (var (k, lado, i) in aulasCerradas)
+        {
+            float b = limitesAulas[i + 1];
+            PuertaInterior(grupo, "Puerta_" + NombreAula(k, lado, i), new Vector3(lado * 1.5f, k * AltoPiso, b - 1.6f), 0.98f, lado * 95f);
+        }
+        // Oficinas de los pisos 2 y 3: cierran el paso entre la división y el muro del frente.
+        for (int k = 2; k <= 3; k++)
+            foreach (int lado in new[] { -1, 1 })
+                PuertaInterior(grupo, $"Puerta_P{k}_Oficina_{(lado < 0 ? "Izq" : "Der")}", new Vector3(lado * 4f, k * AltoPiso, 38.05f), 1.8f, lado * 95f);
+    }
+
+    // Puerta cerrada que gira sobre su bisagra; la hoja corre a lo largo de +Z desde la bisagra.
+    static void PuertaInterior(Transform grupo, string nombre, Vector3 bisagraPos, float ancho, float anguloAbierta)
+    {
+        Material madera = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/FICCT/Mat_Madera.mat") ?? Mat("Madera", "#8B5A2B");
+        Material metal = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/FICCT/Mat_Metal.mat") ?? Mat("Metal", "#9AA0A6");
+        GameObject bisagra = new GameObject(nombre);
+        bisagra.transform.SetParent(grupo);
+        bisagra.transform.SetPositionAndRotation(bisagraPos, Quaternion.Euler(0f, -90f, 0f));
+        bisagra.layer = capaInteractuable;
+
+        GameObject hoja = Parte(PrimitiveType.Cube, "Hoja", bisagra.transform, madera, new Vector3(ancho / 2f, 1.04f, 0f), new Vector3(ancho, 2.08f, 0.05f));
+        Object.DestroyImmediate(hoja.GetComponent<Collider>());
+        hoja.AddComponent<BoxCollider>();
+        hoja.layer = capaInteractuable;
+        foreach (float cara in new[] { -1f, 1f })
+        {
+            GameObject manija = Parte(PrimitiveType.Cube, "Manija", hoja.transform, metal,
+                                      new Vector3(0.4f, -0.02f, cara * 1.6f), new Vector3(0.12f, 0.02f, 0.6f));
+            manija.layer = capaInteractuable;
+        }
+        NavMeshObstacle obs = hoja.AddComponent<NavMeshObstacle>();
+        obs.carving = true;
+        obs.carveOnlyStationary = false;
+
+        Puerta puerta = bisagra.AddComponent<Puerta>();
+        SerializedObject so = new SerializedObject(puerta);
+        so.FindProperty("anguloAbierta").floatValue = anguloAbierta;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // Botiquín de pared (mira a +X, pasillo) con un inhalador sobre la repisa. Devuelve el inhalador.
+    static GameObject CrearInhalador(Transform grupo, Vector3 pos)
+    {
+        GameObject g = new GameObject("Botiquin_Inhalador");
+        g.transform.SetParent(grupo);
+        g.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, 90f, 0f));
+        Material blanco = Mat("Blanco", "#F2F2F2");
+        Material verde = Mat("CruzVerde", "#16A34A");
+        Parte(PrimitiveType.Cube, "Caja", g.transform, blanco, new Vector3(0f, 0.08f, 0.06f), new Vector3(0.36f, 0.36f, 0.12f));
+        Parte(PrimitiveType.Cube, "CruzH", g.transform, verde, new Vector3(0f, 0.08f, 0.122f), new Vector3(0.2f, 0.06f, 0.006f));
+        Parte(PrimitiveType.Cube, "CruzV", g.transform, verde, new Vector3(0f, 0.08f, 0.122f), new Vector3(0.06f, 0.2f, 0.006f));
+        Parte(PrimitiveType.Cube, "Repisa", g.transform, blanco, new Vector3(0f, -0.18f, 0.09f), new Vector3(0.32f, 0.02f, 0.18f));
+        Texto3D("TextoInhalador", g.transform, g.transform.TransformPoint(new Vector3(0f, 0.32f, 0.02f)),
+                g.transform.rotation * Quaternion.Euler(0f, 180f, 0f), "INHALADOR", 0.45f, new Color(0.3f, 1f, 0.4f));
+
+        Transform inh = new GameObject("Inhalador").transform;
+        inh.SetParent(g.transform, false);
+        inh.localPosition = new Vector3(0f, -0.17f, 0.12f);
+        Parte(PrimitiveType.Cube, "Cartucho", inh, Mat("InhaladorAzul", "#2563EB"), new Vector3(0f, 0.07f, 0f), new Vector3(0.05f, 0.12f, 0.035f));
+        Parte(PrimitiveType.Cube, "Boquilla", inh, blanco, new Vector3(0f, 0.015f, 0.03f), new Vector3(0.05f, 0.03f, 0.06f));
+        Parte(PrimitiveType.Cylinder, "Tapa", inh, Mat("InhaladorTapa", "#F97316"), new Vector3(0f, 0.135f, 0f), new Vector3(0.03f, 0.008f, 0.03f));
+
+        foreach (Transform t in g.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = capaInteractuable;
+        BoxCollider c = g.AddComponent<BoxCollider>();
+        c.center = new Vector3(0f, 0f, 0.09f);
+        c.size = new Vector3(0.36f, 0.6f, 0.2f);
+        Inhalador inhalador = g.AddComponent<Inhalador>();
+        inhalador.Configurar(inh.gameObject);
+        return inh.gameObject;
+    }
+
+    // Zona de interacción delante de la baranda del frente del balcón (piso 1).
+    static void CrearSaltoBalcon(Transform raiz)
+    {
+        GameObject g = new GameObject("SaltoBalcon");
+        g.transform.SetParent(raiz);
+        g.transform.position = new Vector3(0f, AltoPiso + 0.95f, 39.78f);
+        g.layer = capaInteractuable;
+        BoxCollider c = g.AddComponent<BoxCollider>();
+        c.size = new Vector3(18.6f, 0.9f, 0.2f);
+        g.AddComponent<SaltoBalcon>();
+    }
+
+    // Porcentaje de vida encima de la barra.
+    static void CrearTextoVida(GameObject jugador)
+    {
+        SaludJugador salud = jugador.GetComponent<SaludJugador>();
+        if (salud == null) return;
+        Slider barra = new SerializedObject(salud).FindProperty("barraVida").objectReferenceValue as Slider;
+        if (barra == null) return;
+        Transform viejo = barra.transform.Find("TextoVida");
+        if (viejo != null) Object.DestroyImmediate(viejo.gameObject);
+        TMP_Text t = Texto("TextoVida", barra.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 40), 24, TextAlignmentOptions.Center);
+        t.fontStyle = FontStyles.Bold;
+        t.text = "100%";
+        Asignar(salud, "textoVida", t);
     }
 
     // Flecha brillante que apunta hacia abajo (asta + punta en V), flota y gira sobre el objetivo.
@@ -857,6 +1066,9 @@ public static class ConfigurarSimulacro
         foreach (Transform t in zonas)
         {
             if (!t.name.StartsWith($"P{k}_") || t.name.EndsWith("_Puerta") || t.name.Contains("Salida") || t.name.Contains("Escalera")) continue;
+            bool cerrada = false;
+            foreach (var (kc, lc, ic) in aulasCerradas) if (t.name == NombreAula(kc, lc, ic)) cerrada = true;
+            if (cerrada) continue;
             lista.Add(t);
         }
         return lista.ToArray();

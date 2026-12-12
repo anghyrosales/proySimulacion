@@ -28,6 +28,8 @@ public class GestorSimulacion : MonoBehaviour
 
     [Header("HUD")]
     [SerializeField] TMP_Text textoMisiones;
+    [SerializeField] RectTransform fondoMisiones;   // cuadro negro transparente; Tab lo pliega
+    bool misionesPlegadas;
     [SerializeField] TMP_Text textoReloj;
     [SerializeField] TMP_Text textoAviso;
     [SerializeField] GameObject panel;
@@ -74,6 +76,12 @@ public class GestorSimulacion : MonoBehaviour
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             Application.Quit();   // solo hace algo en el ejecutable
+        }
+
+        if (Keyboard.current.tabKey.wasPressedThisFrame)
+        {
+            misionesPlegadas = !misionesPlegadas;
+            ActualizarMisiones();
         }
 
         tiempoEstado += Time.deltaTime;
@@ -250,20 +258,27 @@ public class GestorSimulacion : MonoBehaviour
     {
         return new List<string>
         {
-            Marca(misionAlarma) + " Activar el pulsador de alarma",
-            Marca(rescatados >= RescatesNecesarios) + $" Rescatar personas atrapadas ({rescatados}/{RescatesNecesarios})",
-            Marca(guioDesorientada) + " Guiar a la persona desorientada",
-            Marca(fuegosApagados > 0) + " Apagar un fuego pequeño (opcional)",
-            Marca(llegoPuntoEncuentro) + " Llegar al punto de encuentro",
+            Linea(misionAlarma, "Activar el pulsador de alarma"),
+            Linea(rescatados >= RescatesNecesarios, $"Rescatar personas atrapadas ({rescatados}/{RescatesNecesarios})"),
+            Linea(guioDesorientada, "Guiar a la persona desorientada"),
+            Linea(fuegosApagados > 0, "Apagar un fuego pequeño (opcional)"),
+            Linea(llegoPuntoEncuentro, "Llegar al punto de encuentro"),
         };
     }
 
-    static string Marca(bool cumplida) => cumplida ? "[x]" : "[  ]";
+    // Cumplida: [x] y en verde.
+    static string Linea(bool cumplida, string texto) =>
+        cumplida ? $"<color=#5CFF7A>[x] {texto}</color>" : $"[  ] {texto}";
 
     void ActualizarMisiones()
     {
         if (textoMisiones == null) return;
-        textoMisiones.text = "MISIONES\n" + string.Join("\n", LineasMisiones());
+        if (misionesPlegadas)
+            textoMisiones.text = "MISIONES  <size=70%><color=#BBBBBB>(Tab: mostrar)</color></size>";
+        else
+            textoMisiones.text = "MISIONES  <size=70%><color=#BBBBBB>(Tab: ocultar)</color></size>\n" + string.Join("\n", LineasMisiones());
+        if (fondoMisiones != null)
+            fondoMisiones.sizeDelta = new Vector2(fondoMisiones.sizeDelta.x, misionesPlegadas ? 52f : 250f);
     }
 
     // Solo arma el texto cuando cambia el segundo: evita generar basura en cada cuadro.

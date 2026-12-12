@@ -47,6 +47,22 @@ public class LanzadorExtintor : MonoBehaviour
 
     void OnDestroy() { Equipado = false; }
 
+    void OnEnable() { FocoFuego.AlApagarse += FuegoApagado; }
+
+    // Después de apagar un fuego el extintor queda vacío y se deja de mostrar.
+    void FuegoApagado()
+    {
+        if (!tieneExtintor) return;
+        tieneExtintor = false;
+        Equipado = false;
+        carga = 0f;
+        if (chorro != null) chorro.Stop();
+        if (modeloEnMano != null) modeloEnMano.SetActive(false);
+        if (textoCarga != null) textoCarga.enabled = false;
+        MostrarGuia(false);
+        GestorSimulacion.Instancia.Avisar("¡Fuego apagado! El extintor quedó vacío.\nBusca otro gabinete si necesitas apagar más.", 3.5f);
+    }
+
     void CrearGuia()
     {
         Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
@@ -129,6 +145,7 @@ public class LanzadorExtintor : MonoBehaviour
 
     void OnDisable()
     {
+        FocoFuego.AlApagarse -= FuegoApagado;
         MostrarGuia(false);
         if (chorro != null) chorro.Stop();
     }

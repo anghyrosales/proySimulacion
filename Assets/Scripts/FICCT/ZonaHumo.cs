@@ -5,8 +5,8 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider))]
 public class ZonaHumo : MonoBehaviour
 {
-    [SerializeField] float danoDePie = 2.5f;      // vida por segundo con la cabeza en el humo
-    [SerializeField] float danoAgachado = 0.3f;   // vida por segundo agachado bajo el humo
+    [SerializeField] float danoDePie = 1.5f;      // vida por segundo con la cabeza en el humo
+    [SerializeField] float danoAgachado = 0.2f;   // vida por segundo agachado bajo el humo
     [SerializeField] float alturaFinal = 1.5f;    // a qué altura (desde el piso) llega la capa
     [SerializeField] float segundosParaBajar = 45f;
     [SerializeField] Renderer visual;

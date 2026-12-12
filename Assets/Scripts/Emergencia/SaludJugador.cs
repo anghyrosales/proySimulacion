@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,6 +14,7 @@ public class SaludJugador : MonoBehaviour
     [Header("Referencias")]
     [SerializeField] ControladorPrimeraPersona controlador;
     [SerializeField] Slider barraVida;
+    [SerializeField] TMP_Text textoVida;   // porcentaje encima de la barra
     [SerializeField] Image pantallaRoja;
     [SerializeField] ParticleSystem llamasEnVista;
     [SerializeField] AudioSource sonidoQuemadura;
@@ -32,6 +34,7 @@ public class SaludJugador : MonoBehaviour
         vida = vidaMaxima;
         barraVida.maxValue = vidaMaxima;
         barraVida.value = vida;
+        ActualizarTexto();
         if (mensajeFinal != null) mensajeFinal.SetActive(false);
     }
 
@@ -72,6 +75,7 @@ public class SaludJugador : MonoBehaviour
             // Time.deltaTime hace que se pierda "dano" vida en cada segundo.
             vida -= dano * Time.deltaTime;
             barraVida.value = vida;
+            ActualizarTexto();
             if (vida <= 0f)
             {
                 Perder(ardiendo ? "Te quemaste en el incendio." : "Respiraste demasiado humo.");
@@ -84,12 +88,37 @@ public class SaludJugador : MonoBehaviour
         humoDePie = false;
     }
 
+    void ActualizarTexto()
+    {
+        if (textoVida != null) textoVida.text = $"{Mathf.CeilToInt(Mathf.Max(0f, vida) / vidaMaxima * 100f)}%";
+    }
+
+    // Inhaladores.
+    public void Curar(float cantidad)
+    {
+        if (derrotado) return;
+        vida = Mathf.Min(vidaMaxima, vida + cantidad);
+        barraVida.value = vida;
+        ActualizarTexto();
+    }
+
+    // Golpes de una sola vez (saltar del balcón).
+    public void RecibirDano(float cantidad)
+    {
+        if (derrotado) return;
+        vida -= cantidad;
+        barraVida.value = vida;
+        ActualizarTexto();
+        if (vida <= 0f) Perder("Perdiste toda la vida.");
+    }
+
     void MostrarDano(bool ardiendo, bool ahogandose)
     {
         // Cuanta menos vida, más roja la pantalla. Mientras arde o respira humo, además titila.
-        float alfa = (1f - vida / vidaMaxima) * 0.5f;
-        if (ardiendo) alfa += 0.15f + Mathf.PingPong(Time.time * 2f, 0.15f);
-        else if (ahogandose) alfa += Mathf.PingPong(Time.time, 0.12f);
+        // Suave para no tapar la vista: como máximo ≈ 0,35 de opacidad.
+        float alfa = (1f - vida / vidaMaxima) * 0.2f;
+        if (ardiendo) alfa += 0.07f + Mathf.PingPong(Time.time * 2f, 0.07f);
+        else if (ahogandose) alfa += Mathf.PingPong(Time.time, 0.05f);
         Color color = pantallaRoja.color;
         color.a = alfa;
         pantallaRoja.color = color;
@@ -106,11 +135,13 @@ public class SaludJugador : MonoBehaviour
         }
     }
 
-    void Perder(string motivo)
+    public void Perder(string motivo)
     {
+        if (derrotado) return;
         derrotado = true;
         vida = 0f;
         barraVida.value = 0f;
+        ActualizarTexto();
         llamasEnVista.Stop();
         sonidoQuemadura.Stop();
         Debug.Log(motivo);

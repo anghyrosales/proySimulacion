@@ -10,13 +10,16 @@ public class FocoFuego : MonoBehaviour
     [SerializeField] float escalaInicial = 0.5f;
     [SerializeField] float escalaMaxima = 1.3f;
     [SerializeField] float segundosHastaMaximo = 40f;
-    [SerializeField] float danoPorSegundo = 25f;
+    [SerializeField] float danoPorSegundo = 16f;
 
     [Header("Partes")]
     [SerializeField] ParticleSystem[] particulas;
     [SerializeField] Light luz;
     [SerializeField] AudioSource sonido;
     [SerializeField] GameObject bloqueo;          // obstáculo para el NavMesh (solo grandes)
+
+    // Avisa cuando alguien apaga un fuego (el extintor en mano se descarta).
+    public static event System.Action AlApagarse;
 
     public bool Encendido { get; private set; }
     public bool Grande => grande;
@@ -141,6 +144,7 @@ public class FocoFuego : MonoBehaviour
         foreach (Collider c in GetComponents<Collider>()) c.enabled = false;
         if (marcaMapa != null) marcaMapa.gameObject.SetActive(false);
         if (GestorSimulacion.Instancia != null) GestorSimulacion.Instancia.RegistrarFuegoApagado();
+        AlApagarse?.Invoke();
     }
 
     void OnTriggerEnter(Collider otro)
@@ -157,6 +161,6 @@ public class FocoFuego : MonoBehaviour
     public void Configurar(bool esGrande, ParticleSystem[] ps, Light l, AudioSource s, GameObject obst)
     {
         grande = esGrande; particulas = ps; luz = l; sonido = s; bloqueo = obst;
-        if (grande) { escalaInicial = 0.9f; escalaMaxima = 1.8f; danoPorSegundo = 45f; }
+        if (grande) { escalaInicial = 0.9f; escalaMaxima = 1.8f; danoPorSegundo = 30f; }
     }
 }

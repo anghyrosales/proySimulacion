@@ -65,24 +65,26 @@ public static class GeneradorFICCT
 
     // ================================================================ Partes comunes
 
-    static void BloqueAscensores(Transform nivel, float y)
+    static void BloqueAscensores(Transform nivel, float y, float xMin = X0)
     {
         Transform asc = Grupo("Ascensores", nivel);
-        Caja("Bloque", asc, new Vector3(X0, y, ZBloque), new Vector3(-MedioPasillo, y + AltoMuro, ZFrente), "ParedGris");
+        Caja("Bloque", asc, new Vector3(xMin, y, ZBloque), new Vector3(-MedioPasillo, y + AltoMuro, ZFrente), "ParedGris");
         foreach (float z in new[] { 29.4f, 32.0f })
             Caja("PuertaAscensor", asc, new Vector3(-1.5f, y, z - 0.6f), new Vector3(-1.42f, y + 2.2f, z + 0.6f), "Ascensor", false);
     }
 
-    // Caja de la escalera: se entra directo desde el pasillo por un vano en x = 1.5.
+    // Caja de la escalera: abierta hacia el pasillo (se baja directo desde el piso, sin muro ni puerta).
     static void MurosEscalera(Transform muros, float y)
     {
-        MuroZ("Muro_Escalera_Pasillo", muros, MedioPasillo, ZBloque, ZFrente, y, AltoMuro, "Pared", new Hueco(28.8f, 31.2f, AltoPuerta));
         MuroX("Muro_Escalera_Frente", muros, ZFrente, MedioPasillo, X1, y, AltoMuro, "Pared");
         MuroX("Muro_Escalera_Atras", muros, ZBloque, MedioPasillo, X1, y, AltoMuro, "Pared");
     }
 
     // ================================================================ Planta baja
 
+    // Planta baja según el croquis: entrada principal al frente, Sala de Docentes y escalera del lado
+    // de la plaza, ascensores sueltos en el hall, Cajas y Centro Interno detrás de la escalera,
+    // biblioteca al fondo, pilares del lado del estacionamiento y pasillo trasero hacia la plaza.
     static void ConstruirPlantaBaja(Transform raiz, Transform zonas)
     {
         const float y = 0f;
@@ -92,58 +94,62 @@ public static class GeneradorFICCT
 
         Caja("Losa", nivel, new Vector3(X0, y - Losa, Z0), new Vector3(X1, y, Z1), "Ceramica");
 
-        // Fondo: puerta a la escalera de emergencia.
+        // Fondo: puerta a la escalera de emergencia. Lado plaza: muro con el pasillo trasero hacia la plaza.
         MuroX("Muro_Fondo", muros, Z0, X0, X1, y, AltoMuro, "Pared", new Hueco(-0.6f, 0.6f, AltoPuerta));
-        // Lado de la plaza: muro con un pequeño pasillo hacia la plaza al final del pasillo techado.
-        MuroZ("Muro_Este", muros, X1, Z0, Z1, y, AltoMuro, "Pared", new Hueco(-4f, -0.8f, AltoMuro));
+        MuroZ("Muro_Este", muros, X1, Z0, Z1, y, AltoMuro, "Pared", new Hueco(-5.9f, -3.1f, AltoMuro));
 
-        BloqueAscensores(nivel, y);
-        MurosEscalera(muros, y);
+        // Ascensores: bloque suelto en el hall, de frente al bajar la escalera.
+        BloqueAscensores(nivel, y, -5.5f);
 
-        // Centro Interno: a la izquierda al salir de la escalera (hacia las aulas).
-        MuroZ("Muro_CentroInterno", muros, MedioPasillo, 21f, ZBloque, y, AltoMuro, "Pared", new Hueco(25.6f, 26.6f, AltoPuerta));
-        MuroX("Muro_CentroInterno_Fondo", muros, 21f, MedioPasillo, X1, y, AltoMuro, "Pared");
-        Cartel(mob, "CENTRO INTERNO", new Vector3(1.38f, 2.5f, 26.1f), 90f);
+        // Sala de Docentes: frente, lado plaza. La entrada mira a la escalera.
+        MuroX("Muro_SalaDocentes_Escalera", muros, ZFrente, MedioPasillo, X1, y, AltoMuro, "Pared", new Hueco(2.0f, 3.0f, AltoPuerta));
+        MuroZ("Muro_SalaDocentes_Hall", muros, MedioPasillo, ZFrente, 38f, y, AltoMuro, "Pared");
+        MuroX("Muro_SalaDocentes_Frente", muros, 38f, MedioPasillo, X1, y, AltoMuro, "Pared");
+        Cartel(mob, "SALA DE DOCENTES", new Vector3(5.5f, 2.6f, 33.88f), 0f);
+        Banca(mob, new Vector3(5.5f, y, 39.2f), 4f, true);
 
-        // Sala de Docentes: a la derecha al salir de la escalera (hacia el frente).
-        MuroZ("Muro_SalaDocentes", muros, MedioPasillo, ZFrente, Z1, y, AltoMuro, "Pared", new Hueco(34.6f, 35.6f, AltoPuerta));
-        MuroX("Muro_SalaDocentes_Frente", muros, Z1, MedioPasillo, X1, y, AltoMuro, "Pared");
-        Cartel(mob, "SALA DE DOCENTES", new Vector3(1.38f, 2.5f, 35.1f), 90f);
-        Banca(mob, new Vector3(-0.9f, y, 37f), 2.4f, false);
+        // Detrás de la escalera: Cajas (oficina con ventanillas) y Centro Interno, con las puertas hacia la escalera.
+        MuroX("Muro_Cajas_Centro_Escalera", muros, ZBloque, -MedioPasillo, X1, y, AltoMuro, "Pared",
+              new Hueco(0f, 1f, AltoPuerta), new Hueco(4.2f, 5.2f, AltoPuerta));
+        MuroZ("Muro_Cajas_Hall", muros, -MedioPasillo, 18f, ZBloque, y, AltoMuro, "Pared",
+              new Hueco(19.5f, 21.3f, 1.9f, 1.0f), new Hueco(22.8f, 24.6f, 1.9f, 1.0f));
+        MuroZ("Muro_Cajas_Centro", muros, 3.5f, 18f, ZBloque, y, AltoMuro, "Pared");
+        Cartel(mob, "CAJAS", new Vector3(0.5f, 2.6f, 28.12f), 180f);
+        Cartel(mob, "CENTRO INTERNO", new Vector3(4.7f, 2.6f, 28.12f), 180f);
+        Mesa(mob, new Vector3(-1.4f, y, 19.3f), new Vector3(-0.8f, y, 24.8f));   // mostrador de las ventanillas
 
-        // Biblioteca (2 aulas) junto al pasillo techado del lado del estacionamiento. Frente de vidrio (blindex).
-        MuroZ("Muro_Biblioteca_Pasillo", muros, -7.5f, 14f, ZBloque, y, AltoMuro, "Vidrio", new Hueco(15f, 16.8f, AltoPuerta));
-        MuroZ("Muro_Biblioteca_Interior", muros, -MedioPasillo, 14f, ZBloque, y, AltoMuro, "Pared");
-        MuroX("Muro_Biblioteca_Fondo", muros, 14f, -7.5f, -MedioPasillo, y, AltoMuro, "Pared");
+        // Biblioteca al fondo, con dos puertas de blindex hacia el pasillo techado.
+        MuroX("Muro_Biblioteca_Frente", muros, 18f, -2f, X1, y, AltoMuro, "Pared");
+        MuroZ("Muro_Biblioteca_Pasillo", muros, -2f, -3f, 18f, y, AltoMuro, "Pared",
+              new Hueco(1.6f, 3.4f, AltoPuerta), new Hueco(7.6f, 9.4f, AltoPuerta));
+        MuroX("Muro_Biblioteca_Fondo", muros, -3f, -2f, X1, y, AltoMuro, "Pared");
+        foreach (float z in new[] { 1.6f, 3.4f, 7.6f, 9.4f })
+            Caja("MarcoBlindex", mob, new Vector3(-2.1f, y, z - 0.04f), new Vector3(-1.9f, y + AltoPuerta, z + 0.04f), "Metal", false);
         string[] carreras = { "PanelAzul", "PanelVerde", "PanelRojo", "PanelCeleste" };
         for (int i = 0; i < carreras.Length; i++)
         {
-            float z = 18f + i * 2.4f;
-            Caja("PanelCarrera", mob, new Vector3(-7.66f, 0.3f, z), new Vector3(-7.62f, 2.8f, z + 1.9f), carreras[i], false);
+            float z = 10.2f + i * 1.9f;
+            Caja("PanelCarrera", mob, new Vector3(-2.16f, 0.3f, z), new Vector3(-2.12f, 2.8f, z + 1.6f), carreras[i], false);
         }
-        Cartel(mob, "BIBLIOTECA", new Vector3(-7.7f, 2.5f, 15.9f), 90f);
-        Marcador(zonas, "PB_Biblioteca", new Vector3(-4.5f, y, 21f));
+        Cartel(mob, "BIBLIOTECA", new Vector3(-2.18f, 2.6f, 5.5f), 90f);
+        for (int i = 0; i < 4; i++)
+            Caja("Estante", mob, new Vector3(8.9f, y, 0f + i * 4f), new Vector3(9.4f, y + 2.2f, 2.8f + i * 4f), "Madera");
+        Mesa(mob, new Vector3(2f, y, 3f), new Vector3(6f, y, 4.2f));
+        Mesa(mob, new Vector3(2f, y, 10f), new Vector3(6f, y, 11.2f));
 
-        // Pasillo techado: columnas hacia el estacionamiento y bancas.
-        for (float z = -4f; z <= 26f; z += 5f)
-            Caja("Columna", mob, new Vector3(-9.5f, y, z - 0.25f), new Vector3(-9.0f, y + AltoMuro, z + 0.25f), "Pared");
-        Caja("Columna", mob, new Vector3(-9.5f, y, 36.75f), new Vector3(-9.0f, y + AltoMuro, 37.25f), "ParedGris");
-        foreach (float z in new[] { 3f, 10f })
-        {
-            Caja("Columna", mob, new Vector3(-5.75f, y, z - 0.25f), new Vector3(-5.25f, y + AltoMuro, z + 0.25f), "Pared");
-            Caja("Columna", mob, new Vector3(5.25f, y, z - 0.25f), new Vector3(5.75f, y + AltoMuro, z + 0.25f), "Pared");
-        }
-        Banca(mob, new Vector3(-7f, y, 6.5f), 3f, false);
-        Banca(mob, new Vector3(-4f, y, 6.5f), 3f, false);
-        Banca(mob, new Vector3(4f, y, 14f), 3f, false);
-        Banca(mob, new Vector3(7f, y, 14f), 3f, false);
-        Banca(mob, new Vector3(-6f, y, 37.5f), 4f, true);
-        Basurero(mob, new Vector3(-3f, y, 26.6f), "Azul");
+        // Pilares del lado del estacionamiento (el resto es hall abierto y techado).
+        foreach (float z in new[] { 37f, 30f, 22.5f, 12.5f, 2f, -4.5f })
+            Caja("Pilar", mob, new Vector3(-9.6f, y, z - 0.4f), new Vector3(-8.8f, y + AltoMuro, z + 0.4f), "ParedGris");
+
+        // Asientos del frente.
+        foreach (float z in new[] { 35.6f, 37.1f, 38.6f })
+            Banca(mob, new Vector3(-5f, y, z), 4f, true);
 
         Marcador(zonas, "PB_Hall", new Vector3(0f, y, 31f));
         Marcador(zonas, "PB_Escalera", new Vector3(2.3f, y, 30f));
         Marcador(zonas, "PB_SalidaEmergencia", new Vector3(0f, y, -5.2f));
-        Marcador(zonas, "PB_Centro", new Vector3(0f, y, 12f));
+        Marcador(zonas, "PB_Centro", new Vector3(-6f, y, 12f));
+        Marcador(zonas, "PB_Biblioteca", new Vector3(3.5f, y, 7f));
         LucesTecho(nivel, y);
     }
 
@@ -231,7 +237,11 @@ public static class GeneradorFICCT
         for (int i = 0; i <= 4; i++)
             Marcador(zonas, $"{p}_Pasillo_{i}", new Vector3(0f, y, -3f + i * 7.5f));
 
-        if (k == 4) Laboratorio(mob, y);
+        if (k == 4)
+        {
+            Laboratorio(mob, y);
+            Baranda(mob, new Vector3(XTramos, y, 31.2f), new Vector3(XTramos + 0.1f, y, 33.9f));
+        }
         LucesTecho(nivel, y);
     }
 
@@ -466,8 +476,9 @@ public static class GeneradorFICCT
         Caja("Cancha", ext, new Vector3(33.3f, -0.15f, -15f), new Vector3(40f, 0.01f, 55f), "Cancha", false);
 
         Transform est = Grupo("Estacionamiento_Mobiliario", ext);
-        foreach (float z in new[] { 6f, 12f, 18f, 24f })
-            Caja("Auto", est, new Vector3(-17f, 0f, z - 1f), new Vector3(-13f, 1.5f, z + 1f), z % 12 == 0 ? "AutoBlanco" : "AutoGris");
+        string[] colores = { "AutoBlanco", "AutoGris", "AutoRojo", "AutoAzul" };
+        float[] zs = { 6f, 12f, 18f, 24f };
+        for (int i = 0; i < zs.Length; i++) Auto(est, new Vector3(-15f, 0f, zs[i]), colores[i]);
         for (int i = 0; i < 3; i++)
         {
             float z = 32f + i * 1.2f;
@@ -492,6 +503,28 @@ public static class GeneradorFICCT
         Object.DestroyImmediate(copa.GetComponent<Collider>());
         copa.transform.position = pos + new Vector3(0f, 4.2f, 0f);
         copa.transform.localScale = new Vector3(4.5f, 3f, 4.5f);
+    }
+
+    // Auto estacionado (de frente al edificio): carrocería, cabina con vidrios, 4 ruedas y faros.
+    static void Auto(Transform padre, Vector3 c, string color)
+    {
+        Transform a = Grupo("Auto", padre);
+        Caja("Carroceria", a, c + new Vector3(-2.1f, 0.3f, -0.9f), c + new Vector3(2.1f, 0.95f, 0.9f), color);
+        Caja("Cabina", a, c + new Vector3(-1.1f, 0.95f, -0.8f), c + new Vector3(1.0f, 1.5f, 0.8f), color, false);
+        Caja("Parabrisas", a, c + new Vector3(1.0f, 0.97f, -0.75f), c + new Vector3(1.04f, 1.45f, 0.75f), "AutoVidrio", false);
+        Caja("VidrioTrasero", a, c + new Vector3(-1.14f, 0.97f, -0.75f), c + new Vector3(-1.1f, 1.45f, 0.75f), "AutoVidrio", false);
+        Caja("VidrioLado", a, c + new Vector3(-0.95f, 1.0f, -0.82f), c + new Vector3(0.85f, 1.42f, 0.82f), "AutoVidrio", false);
+        foreach (float x in new[] { -1.3f, 1.3f })
+            foreach (float z in new[] { -0.9f, 0.9f })
+            {
+                GameObject rueda = Primitiva(PrimitiveType.Cylinder, "Rueda", a, "Llanta");
+                Object.DestroyImmediate(rueda.GetComponent<Collider>());
+                rueda.transform.position = c + new Vector3(x, 0.32f, z);
+                rueda.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                rueda.transform.localScale = new Vector3(0.64f, 0.12f, 0.64f);
+            }
+        Caja("Faro", a, c + new Vector3(2.1f, 0.65f, -0.75f), c + new Vector3(2.13f, 0.8f, -0.45f), "Blanco", false);
+        Caja("Faro", a, c + new Vector3(2.1f, 0.65f, 0.45f), c + new Vector3(2.13f, 0.8f, 0.75f), "Blanco", false);
     }
 
     static void Farola(Transform padre, Vector3 pos)
@@ -531,8 +564,9 @@ public static class GeneradorFICCT
     }
 
     // Cartel de texto sobre una pared (rotY = 90: se lee mirando hacia +X).
-    static void Cartel(Transform padre, string texto, Vector3 pos, float rotY)
+    static void Cartel(Transform padre, string texto, Vector3 pos, float rotY, bool crear = true)
     {
+        if (!crear) return;
         GameObject g = new GameObject("Cartel_" + texto);
         g.transform.SetParent(padre, false);
         g.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, rotY, 0f));
@@ -672,6 +706,10 @@ public static class GeneradorFICCT
         Material(carpeta, "Copa", "#3E7B2E", 0.05f);
         Material(carpeta, "AutoBlanco", "#E8E8E8", 0.7f);
         Material(carpeta, "AutoGris", "#7C8087", 0.7f);
+        Material(carpeta, "AutoRojo", "#A8262B", 0.7f);
+        Material(carpeta, "AutoAzul", "#24446E", 0.7f);
+        Material(carpeta, "AutoVidrio", "#1F2833", 0.9f);
+        Material(carpeta, "Llanta", "#171717", 0.2f);
         Material(carpeta, "PanelAzul", "#2F6DB5", 0.2f);
         Material(carpeta, "PanelVerde", "#5DBB3A", 0.2f);
         Material(carpeta, "PanelRojo", "#D9534F", 0.2f);

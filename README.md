@@ -4,6 +4,9 @@ Segundo parcial de Programación Gráfica. Simulacro de incendio jugable en prim
 edificio de la FICCT: el jugador debe activar la alarma, rescatar a las personas atrapadas y llegar al
 punto de encuentro en el patio antes de que el fuego y el humo lo impidan.
 
+**Video de Demostración:**
+https://github.com/anghyrosales/proySimulacion/releases/tag/v1.1
+
 - **Motor:** Unity 6 (6000.6), Universal Render Pipeline
 - **Escena principal:** `Assets/Scenes/Escenario.unity`
 - **Ejecutable:** carpeta `Build/` (Windows, `SimulacroFICCT.exe`). Se comparte la carpeta completa.
